@@ -1608,31 +1608,9 @@ app.get('/api/mood/:vibe', async (req, res) => {
 // ==========================================
 const TAMIL_FM_STATIONS = [
   {
-    id: 'suryan_fm',
-    name: 'Suryan FM 93.5 (Live)',
-    tagline: 'Tamil Nadu\'s #1 FM • Non-Stop Live Superhits',
-    streamUrl: 'https://stream.zeno.fm/0r0xa792kwzuv',
-    fallbackQuery: 'tamil latest chartbusters 2024 2025',
-    logo: 'https://images.unsplash.com/photo-1598488035139-bdbb2231ce04?w=500&h=500&fit=crop',
-    color: '#ff6600',
-    category: 'Live FM Broadcast',
-    type: 'live_stream'
-  },
-  {
-    id: 'radio_mirchi_tamil',
-    name: 'Radio Mirchi 98.3 (Live)',
-    tagline: 'Mirchi Semma Hot! • Trending Chartbusters Live',
-    streamUrl: 'https://stream.zeno.fm/vqnq7muk4x8uv',
-    fallbackQuery: 'mirchi top 20 tamil hits',
-    logo: 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500&h=500&fit=crop',
-    color: '#e60000',
-    category: 'Live FM Broadcast',
-    type: 'live_stream'
-  },
-  {
     id: 'shakthi_fm',
     name: 'Shakthi FM 105.1 (Live)',
-    tagline: 'Superhit Tamil FM Live • High-Energy Hits',
+    tagline: 'Sri Lanka\'s #1 Superhit Tamil FM Live Broadcast',
     streamUrl: 'https://mbc.thestreamtech.com:8086/stream',
     fallbackQuery: 'anirudh thara local kuthu hits',
     logo: 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=500&h=500&fit=crop',
@@ -1641,21 +1619,32 @@ const TAMIL_FM_STATIONS = [
     type: 'live_stream'
   },
   {
-    id: 'tamil_894_fm',
-    name: '89.4 Tamil FM (Live)',
-    tagline: 'Non-Stop Live Tamil Broadcast • Chartbusters',
-    streamUrl: 'https://centova.aarenworld.com/proxy/894tamilfm/stream',
-    fallbackQuery: '2024 2025 tamil hits kuthu mass',
-    logo: 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=500&h=500&fit=crop',
-    color: '#f97316',
+    id: 'vagai_fm',
+    name: 'Vagai Tamil FM (Live)',
+    tagline: '24/7 Real-Time Live Tamil Hits & RJ Shows',
+    streamUrl: 'https://vtfm2020-vtfm.radioca.st/stream',
+    fallbackQuery: 'tamil latest chartbusters 2024 2025',
+    logo: 'https://images.unsplash.com/photo-1598488035139-bdbb2231ce04?w=500&h=500&fit=crop',
+    color: '#ff6600',
     category: 'Live FM Broadcast',
     type: 'live_stream'
   },
   {
-    id: 'hello_fm',
-    name: 'Hello FM 106.4 (Live)',
-    tagline: 'Oru Varthai Pesida • Non-Stop Tamil Melodies',
-    streamUrl: 'https://stream.zeno.fm/scnywte9p7zuv',
+    id: 'tamizen_fm',
+    name: 'Tamizen Tamil FM (Live)',
+    tagline: 'Non-Stop Live Cinema Hits & Trending Duets',
+    streamUrl: 'https://c34.radioboss.fm:18023/stream',
+    fallbackQuery: 'mirchi top 20 tamil hits',
+    logo: 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500&h=500&fit=crop',
+    color: '#e60000',
+    category: 'Live FM Broadcast',
+    type: 'live_stream'
+  },
+  {
+    id: 'vanavil_fm',
+    name: 'Vanavil FM Radio (Live)',
+    tagline: 'Crystal Clear AAC Live • Pure Tamil Melodies',
+    streamUrl: 'https://s7.yesstreaming.net:8092/stream',
     fallbackQuery: 'tamil sweet love melodies',
     logo: 'https://images.unsplash.com/photo-1507676184212-d03ab07a01bf?w=500&h=500&fit=crop',
     color: '#8b5cf6',
@@ -1663,13 +1652,24 @@ const TAMIL_FM_STATIONS = [
     type: 'live_stream'
   },
   {
-    id: 'ibc_tamil_radio',
-    name: 'IBC Tamil Radio (Live)',
-    tagline: 'Global Tamil Live Broadcast • News & Melodies 24x7',
-    streamUrl: 'https://stream.zeno.fm/m4mqu3fq354uv',
+    id: 'tamil_ragam',
+    name: 'Tamil Ragam FM (Live)',
+    tagline: 'Evergreen Maestro Duets & Sweet Melodies',
+    streamUrl: 'https://cast4.asurahosting.com/proxy/neville/stream',
     fallbackQuery: 'ilaiyaraaja spb evergreen tamil songs',
     logo: 'https://images.unsplash.com/photo-1465847899084-d164df4dedc6?w=500&h=500&fit=crop',
     color: '#10b981',
+    category: 'Live FM Broadcast',
+    type: 'live_stream'
+  },
+  {
+    id: 'friends_tamil_fm',
+    name: 'Friends Tamil FM (Live)',
+    tagline: 'Listener Choice • Top Request Tamil Chartbusters',
+    streamUrl: 'https://usa15.fastcast4u.com/proxy/tammus00?mp=/;',
+    fallbackQuery: '2024 2025 tamil hits kuthu mass',
+    logo: 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=500&h=500&fit=crop',
+    color: '#f97316',
     category: 'Live FM Broadcast',
     type: 'live_stream'
   },

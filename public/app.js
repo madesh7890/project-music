@@ -5852,7 +5852,134 @@ class MusicApp {
   // FEATURE 5: LIVE TAMIL FM & 24x7 ARTIST RADIO ENGINE
   // ==================================================================================
   initLiveTamilFm() {
-    this.fmStations = [];
+    this.fmStations = [
+      {
+        id: 'shakthi_fm',
+        name: 'Shakthi FM 105.1 (Live)',
+        tagline: 'Sri Lanka\'s #1 Superhit Tamil FM Live Broadcast',
+        streamUrl: 'https://mbc.thestreamtech.com:8086/stream',
+        fallbackQuery: 'anirudh thara local kuthu hits',
+        logo: 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=500&h=500&fit=crop',
+        color: '#ef4444',
+        category: 'Live FM Broadcast',
+        type: 'live_stream'
+      },
+      {
+        id: 'vagai_fm',
+        name: 'Vagai Tamil FM (Live)',
+        tagline: '24/7 Real-Time Live Tamil Hits & RJ Shows',
+        streamUrl: 'https://vtfm2020-vtfm.radioca.st/stream',
+        fallbackQuery: 'tamil latest chartbusters 2024 2025',
+        logo: 'https://images.unsplash.com/photo-1598488035139-bdbb2231ce04?w=500&h=500&fit=crop',
+        color: '#ff6600',
+        category: 'Live FM Broadcast',
+        type: 'live_stream'
+      },
+      {
+        id: 'tamizen_fm',
+        name: 'Tamizen Tamil FM (Live)',
+        tagline: 'Non-Stop Live Cinema Hits & Trending Duets',
+        streamUrl: 'https://c34.radioboss.fm:18023/stream',
+        fallbackQuery: 'mirchi top 20 tamil hits',
+        logo: 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500&h=500&fit=crop',
+        color: '#e60000',
+        category: 'Live FM Broadcast',
+        type: 'live_stream'
+      },
+      {
+        id: 'vanavil_fm',
+        name: 'Vanavil FM Radio (Live)',
+        tagline: 'Crystal Clear AAC Live • Pure Tamil Melodies',
+        streamUrl: 'https://s7.yesstreaming.net:8092/stream',
+        fallbackQuery: 'tamil sweet love melodies',
+        logo: 'https://images.unsplash.com/photo-1507676184212-d03ab07a01bf?w=500&h=500&fit=crop',
+        color: '#8b5cf6',
+        category: 'Live FM Broadcast',
+        type: 'live_stream'
+      },
+      {
+        id: 'tamil_ragam',
+        name: 'Tamil Ragam FM (Live)',
+        tagline: 'Evergreen Maestro Duets & Sweet Melodies',
+        streamUrl: 'https://cast4.asurahosting.com/proxy/neville/stream',
+        fallbackQuery: 'ilaiyaraaja spb evergreen tamil songs',
+        logo: 'https://images.unsplash.com/photo-1465847899084-d164df4dedc6?w=500&h=500&fit=crop',
+        color: '#10b981',
+        category: 'Live FM Broadcast',
+        type: 'live_stream'
+      },
+      {
+        id: 'friends_tamil_fm',
+        name: 'Friends Tamil FM (Live)',
+        tagline: 'Listener Choice • Top Request Tamil Chartbusters',
+        streamUrl: 'https://usa15.fastcast4u.com/proxy/tammus00?mp=/;',
+        fallbackQuery: '2024 2025 tamil hits kuthu mass',
+        logo: 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=500&h=500&fit=crop',
+        color: '#f97316',
+        category: 'Live FM Broadcast',
+        type: 'live_stream'
+      },
+      {
+        id: 'ilaiyaraaja_247',
+        name: 'Ilaiyaraaja 24x7 Radio',
+        tagline: 'Full Maestro Classics • 40+ Songs Auto-Queue',
+        query: 'ilaiyaraaja tamil',
+        logo: 'https://images.unsplash.com/photo-1511379938547-c1f69419868d?w=500&h=500&fit=crop',
+        color: '#a855f7',
+        category: '320k Artist Radio',
+        type: 'artist_radio'
+      },
+      {
+        id: 'spb_immortal',
+        name: 'SPB Evergreen 24x7',
+        tagline: 'Full S.P. Balasubrahmanyam Golden Collection',
+        query: 'spb tamil',
+        logo: 'https://images.unsplash.com/photo-1516280440614-37939bbacd81?w=500&h=500&fit=crop',
+        color: '#3b82f6',
+        category: '320k Artist Radio',
+        type: 'artist_radio'
+      },
+      {
+        id: 'ar_rahman_247',
+        name: 'A.R. Rahman Magic 24x7',
+        tagline: 'Full Isaipuyal Masterpieces in 320k',
+        query: 'ar rahman tamil',
+        logo: 'https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?w=500&h=500&fit=crop',
+        color: '#06b6d4',
+        category: '320k Artist Radio',
+        type: 'artist_radio'
+      },
+      {
+        id: 'anirudh_party_hits',
+        name: 'Anirudh Rock Hits 24x7',
+        tagline: 'Full Rockstar Ani Blockbusters Collection',
+        query: 'anirudh tamil',
+        logo: 'https://images.unsplash.com/photo-1501386761578-eac5c94b800a?w=500&h=500&fit=crop',
+        color: '#f59e0b',
+        category: '320k Artist Radio',
+        type: 'artist_radio'
+      },
+      {
+        id: 'yuvan_vibes',
+        name: 'Yuvan Shankar Raja 24x7',
+        tagline: 'Full U1 Melodies, Mass & BGM Hits',
+        query: 'yuvan tamil',
+        logo: 'https://images.unsplash.com/photo-1518609878373-06d740f60d8b?w=500&h=500&fit=crop',
+        color: '#ec4899',
+        category: '320k Artist Radio',
+        type: 'artist_radio'
+      },
+      {
+        id: 'vidyasagar_melodies',
+        name: 'Vidyasagar Melodies 24x7',
+        tagline: 'Full 90s & 2000s Sweet Tamil Melodies',
+        query: 'vidyasagar tamil',
+        logo: 'https://images.unsplash.com/photo-1508700115892-45ecd05ae2ad?w=500&h=500&fit=crop',
+        color: '#22c55e',
+        category: '320k Artist Radio',
+        type: 'artist_radio'
+      }
+    ];
     this.currentFmStation = null;
     this._activeArtistRadioId = null;
     this._fmFallbackTimer = null;
@@ -5878,27 +6005,31 @@ class MusicApp {
     if (toolRadioBtn) toolRadioBtn.addEventListener('click', openRadioView);
   }
 
-  async loadFmRadioStations() {
+  loadFmRadioStations() {
     const grid = document.getElementById('fmStationsGrid');
     if (!grid) return;
 
-    if (this.fmStations.length === 0) {
-      try {
-        grid.innerHTML = '<div style="color:var(--text-secondary);padding:30px;">Loading live Tamil FM stations...</div>';
-        const res = await fetch('/api/radio/stations');
-        const data = await res.json();
-        if (data.success && Array.isArray(data.stations)) {
-          this.fmStations = data.stations;
-        }
-      } catch (e) {
-        console.warn('Failed to load FM stations:', e);
-      }
+    if (!Array.isArray(this.fmStations) || this.fmStations.length === 0) {
+      this.fmStations = this.initLiveTamilFm ? (this.fmStations || []) : [];
     }
 
-    if (this.fmStations.length === 0) {
-      grid.innerHTML = '<div style="color:var(--text-secondary);padding:30px;">Failed to load radio stations. Please try again.</div>';
-      return;
-    }
+    this._renderFmStationCards();
+
+    // Background sync with /api/radio/stations
+    fetch('/api/radio/stations')
+      .then(res => res.json())
+      .then(data => {
+        if (data.success && Array.isArray(data.stations) && data.stations.length > 0) {
+          this.fmStations = data.stations;
+          this._renderFmStationCards();
+        }
+      })
+      .catch(e => console.warn('Background FM refresh:', e));
+  }
+
+  _renderFmStationCards() {
+    const grid = document.getElementById('fmStationsGrid');
+    if (!grid || !Array.isArray(this.fmStations) || this.fmStations.length === 0) return;
 
     grid.innerHTML = this.fmStations.map(station => {
       const isPlaying = this.currentFmStation?.id === station.id && this.isPlaying;
@@ -5906,7 +6037,7 @@ class MusicApp {
       return `
         <div class="fm-card ${isPlaying ? 'playing' : ''}" data-station-id="${station.id}">
           <div class="fm-cover-wrap">
-            <img src="${station.logo}" alt="${station.name}" class="fm-cover-img">
+            <img src="${station.logo}" alt="${station.name}" class="fm-cover-img" loading="lazy">
             <div class="fm-live-tag">${badgeLabel}</div>
             <button class="fm-play-btn" title="${isPlaying ? 'Pause Station' : 'Play Live Station'}">
               ${isPlaying ? '⏸' : '▶'}
@@ -6028,6 +6159,15 @@ class MusicApp {
       fallbackLaunched = true;
       this._stopRadioAudio();
 
+      // Clear Repeat One so fallback never loops single track repeatedly
+      if (this.repeatMode === 'one') {
+        this.repeatMode = 'all';
+        this.repeatBtn?.classList.remove('active');
+        this.sheetRepeatBtn?.classList.remove('active');
+        this.repeatOneBadge?.classList.remove('show');
+        this.sheetRepeatBadge?.classList.remove('show');
+      }
+
       const q = station.fallbackQuery || 'tamil hits';
       console.warn(`Live FM fallback triggered for ${station.name}:`, reason);
       this.showToast(`📻 Live broadcast busy — playing ${station.name} 320k FM Hits!`);
@@ -6040,8 +6180,19 @@ class MusicApp {
           this.playSong(tagged[0], tagged, 0, { preserveQueue: true });
           this.currentFmStation = station;
           this.loadFmRadioStations();
+          return;
         }
       } catch (e) {}
+
+      // Emergency resilient fallback: pull from home curated shelves if search had network hiccup
+      const fallbackList = (this.curatedShelves?.flatMap(s => s.songs || []) || []).slice(0, 30);
+      if (fallbackList.length > 0) {
+        this.setSmartRadioActive && this.setSmartRadioActive(true, false);
+        const tagged = fallbackList.map(t => ({ ...t, _fmStationId: station.id }));
+        this.playSong(tagged[0], tagged, 0, { preserveQueue: true });
+        this.currentFmStation = station;
+        this.loadFmRadioStations();
+      }
     };
 
     if (this.radioAudio) {
@@ -6072,6 +6223,11 @@ class MusicApp {
         if (!started && sessionToken === this._fmSessionToken) {
           clearTimeout(this._fmFallbackTimer);
           launchStationFallback('stream_error');
+        }
+      };
+      this.radioAudio.onended = () => {
+        if (sessionToken === this._fmSessionToken) {
+          launchStationFallback('stream_ended');
         }
       };
 

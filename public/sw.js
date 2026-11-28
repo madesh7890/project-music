@@ -1,5 +1,5 @@
-// MUSIC - Service Worker v40 — Live Tamil FM anti-cache sync, instant 4.2s fallback & zero-stale stream engine
-const CACHE_NAME = 'music-app-v40';
+// MUSIC - Service Worker v42 — Verified 200 OK Live FM Streams & Continuous Multi-Song Fallback
+const CACHE_NAME = 'music-app-v42';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
