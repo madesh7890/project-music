@@ -1,5 +1,5 @@
-// MUSIC - Service Worker v42 — Verified 200 OK Live FM Streams & Continuous Multi-Song Fallback
-const CACHE_NAME = 'music-app-v42';
+// MUSIC - Service Worker v43 — Auto-Updating Fresh Movie Releases, Strict Language Search & Modal Scroll Contain
+const CACHE_NAME = 'music-app-v43';
 const STATIC_ASSETS = [
   '/',
   '/index.html',

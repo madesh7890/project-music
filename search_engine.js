@@ -484,26 +484,40 @@ function computeSongRelevanceScore(song, intent) {
     }
   }
 
-  // 5. Language Match Bonus & Isolation
+  // 5. Strict Language Match Bonus & Isolation (Never leak other languages when requested)
+  const requestedLang = (intent.lang || 'tamil').toLowerCase();
+  const otherMajorLanguages = ['telugu', 'hindi', 'malayalam', 'kannada', 'bengali', 'punjabi', 'marathi', 'english'].filter(l => l !== requestedLang);
+  
+  const hasOtherLangTag = otherMajorLanguages.some(l => 
+    rawTitle.includes(`[${l}]`) || rawTitle.includes(`(${l})`) ||
+    rawAlbum.includes(`[${l}]`) || rawAlbum.includes(`(${l})`) ||
+    rawTitle.includes(`from "${l}`) || rawTitle.includes(`from '${l}`) ||
+    (rawLang === l && !rawTitle.includes(`[${requestedLang}]`) && !rawTitle.includes(`(${requestedLang})`))
+  );
+
+  const hasRequestedLangTag = (
+    rawLang === requestedLang ||
+    rawTitle.includes(`[${requestedLang}]`) ||
+    rawTitle.includes(`(${requestedLang})`) ||
+    rawAlbum.includes(`[${requestedLang}]`) ||
+    rawAlbum.includes(`(${requestedLang})`)
+  );
+
   if (intent.explicitLanguageRequested) {
-    const isStrictLangMatch = (
-      rawLang === intent.lang ||
-      rawTitle.includes(`[${intent.lang}]`) ||
-      rawTitle.includes(`(${intent.lang})`) ||
-      rawAlbum.includes(`[${intent.lang}]`) ||
-      rawAlbum.includes(`(${intent.lang})`)
-    );
-    if (isStrictLangMatch) {
-      score += 60; // Strong reward for requested language
-    } else if (isOmChapter1Song) {
-      // OM Chapter 1, but dubbed in Telugu/Hindi/etc.
-      score -= 30; // Deprioritize so Tamil version always ranks above dubs!
-    } else {
-      score -= 150; // Heavy penalty for language mismatch when explicit language was specified!
+    if (hasOtherLangTag && !hasRequestedLangTag) {
+      return -9999; // Explicit language was asked (e.g. "tamil") - 100% strictly drop any other language
+    }
+    if (!hasRequestedLangTag && rawLang && rawLang !== requestedLang) {
+      return -9999; // Strictly drop non-matching language metadata
+    }
+    if (hasRequestedLangTag) {
+      score += 100; // Strong reward for matching requested language
     }
   } else {
-    if (rawLang === intent.lang) {
-      score += 25;
+    if (hasOtherLangTag && !hasRequestedLangTag) {
+      score -= 250; // Strong penalty for cross-language contamination
+    } else if (hasRequestedLangTag) {
+      score += 35;
     }
   }
 
@@ -609,24 +623,19 @@ function deduplicateAndGroup(rawCandidates, intent) {
   const noiseSongs = [];
 
   for (const s of scored) {
-    const norm = normalizeTitle(s.title);
-    // If we've seen this exact normalized title with a much higher score, skip or demote
-    if (seenNormTitles.has(norm)) {
-      const existing = seenNormTitles.get(norm);
-      if (existing.score > s.score + 10) {
-        // Duplicate version of an already selected song
-        continue;
-      }
-    } else {
-      seenNormTitles.set(norm, s);
-    }
-
     if (s.score < 0) {
       // Noise tracks (devotional when not asked, karaoke, or language mismatch)
       noiseSongs.push(s);
-    } else {
-      cleanSongs.push(s);
+      continue;
     }
+
+    const norm = normalizeTitle(s.title);
+    // Unconditionally skip duplicate songs by normalized title or ID
+    if (seenNormTitles.has(norm)) {
+      continue;
+    }
+    seenNormTitles.set(norm, s);
+    cleanSongs.push(s);
   }
 
   // Top result: the absolute best match

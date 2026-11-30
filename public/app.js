@@ -1293,6 +1293,57 @@ class MusicApp {
       });
     }
 
+    // Native mobile swipe-down-to-dismiss gesture handling (prevents browser pull-to-refresh)
+    const settingsDialog = document.querySelector('.mobile-settings-dialog');
+    const settingsHeader = document.querySelector('.mobile-settings-header');
+    const settingsDragBar = document.querySelector('.mobile-settings-drag-bar');
+    const settingsBody = document.querySelector('.mobile-settings-body');
+
+    if (settingsDialog && (settingsHeader || settingsDragBar)) {
+      let startY = 0;
+      let currentY = 0;
+      let isDragging = false;
+
+      const handleTouchStart = (e) => {
+        // Only initiate drag-down if scroll is at top
+        if (settingsBody && settingsBody.scrollTop > 0) return;
+        startY = e.touches[0].clientY;
+        isDragging = true;
+        settingsDialog.style.transition = 'none';
+      };
+
+      const handleTouchMove = (e) => {
+        if (!isDragging) return;
+        currentY = e.touches[0].clientY;
+        const diffY = currentY - startY;
+        if (diffY > 0) {
+          if (e.cancelable) e.preventDefault(); // Stop native browser refresh spinner!
+          settingsDialog.style.transform = `translateY(${diffY}px)`;
+        }
+      };
+
+      const handleTouchEnd = () => {
+        if (!isDragging) return;
+        isDragging = false;
+        settingsDialog.style.transition = 'transform 0.35s cubic-bezier(0.16, 1, 0.3, 1)';
+        const diffY = currentY - startY;
+        if (diffY > 90) {
+          this.closeMobileSettingsModal();
+        } else {
+          settingsDialog.style.transform = 'translateY(0)';
+        }
+        startY = 0;
+        currentY = 0;
+      };
+
+      const targets = [settingsHeader, settingsDragBar].filter(Boolean);
+      targets.forEach(t => {
+        t.addEventListener('touchstart', handleTouchStart, { passive: true });
+        t.addEventListener('touchmove', handleTouchMove, { passive: false });
+        t.addEventListener('touchend', handleTouchEnd, { passive: true });
+      });
+    }
+
     // Play All from Library
     this.playAllCustomBtn.addEventListener('click', () => {
       const list = (this._currentLibrarySongs && this._currentLibrarySongs.length > 0)
@@ -2222,20 +2273,47 @@ class MusicApp {
     `;
   }
 
+  _deduplicateSongList(songs) {
+    if (!Array.isArray(songs)) return [];
+    const seenIds = new Set();
+    const seenTitles = new Set();
+    const result = [];
+    for (const song of songs) {
+      if (!song || !song.id) continue;
+      if (seenIds.has(song.id)) continue;
+      const cleanTitle = (song.title || '')
+        .toLowerCase()
+        .replace(/\s*\([^)]*\)/gi, ' ')
+        .replace(/\s*\[[^\]]*\]/gi, ' ')
+        .replace(/\s*-\s*from\s+[^-\n]*/gi, ' ')
+        .replace(/\s*-\s*trending\s+version/gi, ' ')
+        .replace(/\s*-\s*female/gi, ' ')
+        .replace(/\s*\(remix\)/gi, ' ')
+        .replace(/[^a-z0-9]/gi, '')
+        .trim();
+      if (cleanTitle && seenTitles.has(cleanTitle)) continue;
+      seenIds.add(song.id);
+      if (cleanTitle) seenTitles.add(cleanTitle);
+      result.push(song);
+    }
+    return result;
+  }
+
   // ==========================================
   // Shelves & Home View
   // ==========================================
   async loadCuratedShelves() {
     // 1. Instant 0ms cache rendering from localStorage to eliminate grey loading skeletons on refresh
     try {
-      const cached = localStorage.getItem('music_curated_shelves');
+      const cached = localStorage.getItem('music_curated_shelves_v4');
       if (cached) {
         const parsed = JSON.parse(cached);
         if (Array.isArray(parsed) && parsed.length > 0) {
           this.renderCuratedShelves(parsed);
           const firstShelf = parsed[0];
           if (firstShelf && firstShelf.songs && firstShelf.songs.length > 0) {
-            this.setupHeroBanner(firstShelf.songs[0]);
+            const clean = this._deduplicateSongList(firstShelf.songs);
+            if (clean.length > 0) this.setupHeroBanner(clean[0]);
           }
         }
       }
@@ -2250,13 +2328,14 @@ class MusicApp {
       if (data.success && data.shelves && data.shelves.length > 0) {
         this.renderCuratedShelves(data.shelves);
         try {
-          localStorage.setItem('music_curated_shelves', JSON.stringify(data.shelves));
+          localStorage.setItem('music_curated_shelves_v4', JSON.stringify(data.shelves));
         } catch (e) {}
 
-        // Setup Hero Spotlight with first song
+        // Setup Hero Spotlight dynamically with top fresh movie track
         const firstShelf = data.shelves[0];
         if (firstShelf && firstShelf.songs && firstShelf.songs.length > 0) {
-          this.setupHeroBanner(firstShelf.songs[0]);
+          const clean = this._deduplicateSongList(firstShelf.songs);
+          if (clean.length > 0) this.setupHeroBanner(clean[0]);
         }
       }
     } catch (e) {
@@ -2270,6 +2349,7 @@ class MusicApp {
   }
 
   setupHeroBanner(song) {
+    if (!song) return;
     this.heroTitle.textContent = song.title;
     this.heroSubtitle.textContent = `${song.album ? song.album + ' • ' : ''}${song.artist}`;
     this.heroImage.src = song.image;
@@ -2287,7 +2367,8 @@ class MusicApp {
   renderCuratedShelves(shelves) {
     this.shelvesContainer.innerHTML = '';
     shelves.forEach(shelf => {
-      if (!shelf.songs || shelf.songs.length === 0) return;
+      const cleanSongs = this._deduplicateSongList(shelf.songs);
+      if (cleanSongs.length === 0) return;
 
       const shelfEl = document.createElement('section');
       shelfEl.className = 'shelf-section';
@@ -2306,8 +2387,8 @@ class MusicApp {
       `;
 
       const row = shelfEl.querySelector('.shelf-row');
-      shelf.songs.forEach(song => {
-        const card = this.createSongCard(song, shelf.songs);
+      cleanSongs.forEach(song => {
+        const card = this.createSongCard(song, cleanSongs);
         row.appendChild(card);
       });
 

@@ -653,12 +653,27 @@ app.get('/api/search', async (req, res) => {
     const movieTarget = intent.coreWithoutYear || intent.coreKeywords || intent.suffixStripped || q;
     const candidates = [];
 
-    // Helper to format & collect Saavn raw items
+    // Helper to format & collect Saavn raw items with strict language isolation
     const collectFromResults = (items) => {
       if (!Array.isArray(items)) return;
       for (const item of items) {
         const formatted = formatSongItem(item);
         if (formatted && formatted.playUrl) {
+          // If explicit language was requested, reject conflicting languages immediately
+          if (intent.explicitLanguageRequested && lang) {
+            const songLang = (formatted.language || '').toLowerCase();
+            const songTitle = (formatted.title || '').toLowerCase();
+            const songAlb = (formatted.album || '').toLowerCase();
+            if (songLang && songLang !== lang && !songTitle.includes(`[${lang}]`) && !songTitle.includes(`(${lang})`)) {
+              continue;
+            }
+            if (/\b(telugu|hindi|kannada|malayalam)\b/i.test(songTitle) && !songTitle.includes(lang)) {
+              continue;
+            }
+            if (/\b(telugu|hindi|kannada|malayalam)\b/i.test(songAlb) && !songAlb.includes(lang)) {
+              continue;
+            }
+          }
           candidates.push(formatted);
         }
       }
@@ -863,6 +878,12 @@ app.get('/api/search', async (req, res) => {
         const albumSongsArrays = await Promise.all(albumDetailPromises);
         albumSongsArrays.forEach((songs, albIdx) => {
           songs.forEach((s, trackIdx) => {
+            if (intent.explicitLanguageRequested && lang) {
+              const sLang = (s.language || '').toLowerCase();
+              const sTitle = (s.title || '').toLowerCase();
+              if (sLang && sLang !== lang && !sTitle.includes(lang)) return;
+              if (/\b(telugu|hindi|kannada|malayalam)\b/i.test(sTitle) && !sTitle.includes(lang)) return;
+            }
             // Pin the complete movie album tracks with top priority so ALL songs of the searched movie appear together in album order!
             s._pinnedScore = 4800 - (albIdx * 400) - (trackIdx * 10);
             s._pinned = true;
@@ -934,18 +955,38 @@ app.get('/api/search', async (req, res) => {
   }
 });
 
+function deduplicateSongs(songs) {
+  if (!Array.isArray(songs)) return [];
+  const seenIds = new Set();
+  const seenTitles = new Set();
+  const unique = [];
+
+  for (const s of songs) {
+    if (!s || !s.id || !s.playUrl) continue;
+    if (seenIds.has(s.id)) continue;
+
+    const norm = normalizeSongTitle(s.title);
+    if (norm && seenTitles.has(norm)) continue;
+
+    seenIds.add(s.id);
+    if (norm) seenTitles.add(norm);
+    unique.push(s);
+  }
+  return unique;
+}
+
 const CATEGORIES = [
   {
     id: 'brand_new_releases',
     title: '🎬 New Movie Releases & Fresh Tracks (2026)',
     subtitle: 'Latest soundtrack drops, single releases & cinematic anthems',
-    query: 'Latest Tamil 2026'
+    queries: ['Latest Tamil 2026', 'Tamil New Movie Songs', 'Latest Tamil Movie Songs 2026', 'Tamil Trending Hits 2026']
   },
   {
     id: 'tamil_trending',
     title: '🔥 Trending Tamil Hits',
     subtitle: 'Latest chartbusters and blockbuster anthems (2025 - 2026)',
-    query: 'Latest Tamil Hits'
+    queries: ['Latest Tamil Hits', 'Kollywood Trending Songs', 'Tamil Chartbusters 2026']
   },
   {
     id: 'malayalam_melodies',
@@ -992,21 +1033,50 @@ const CATEGORIES = [
 ];
 
 async function fetchShelf(cat) {
-  const cacheKey = `shelf_${cat.id}`;
+  const cacheKey = `shelf_${cat.id}_v4`;
   const cached = getCache(cacheKey);
   if (cached) return cached;
 
-  const param = `__call=search.getResults&_format=json&_marker=0&cc=in&p=1&n=14&q=${encodeURIComponent(cat.query)}`;
-  const data = await requestSaavn(param);
-  const rawList = data.results || [];
-  const songs = rawList.map(formatSongItem).filter(s => s && s.playUrl);
+  let allRaw = [];
+  if (Array.isArray(cat.queries)) {
+    const results = await Promise.all(
+      cat.queries.map(q =>
+        requestSaavn(`__call=search.getResults&_format=json&_marker=0&cc=in&p=1&n=15&q=${encodeURIComponent(q)}`)
+      )
+    );
+    results.forEach(r => {
+      if (Array.isArray(r?.results)) allRaw.push(...r.results);
+    });
+  } else {
+    const param = `__call=search.getResults&_format=json&_marker=0&cc=in&p=1&n=20&q=${encodeURIComponent(cat.query)}`;
+    const data = await requestSaavn(param);
+    allRaw = data?.results || [];
+  }
+
+  const rawFormatted = allRaw.map(formatSongItem).filter(s => s && s.playUrl);
+  // Strict Tamil filter for Tamil categories: drop Telugu/Hindi dubs
+  const isTamilCategory = cat.id.includes('tamil') || cat.id === 'brand_new_releases' || cat.id === 'ilayaraja_gold' || cat.id === 'spb_chithra' || cat.id === 'anirudh_party' || cat.id === 'ar_rahman_magic';
+  const filtered = isTamilCategory
+    ? rawFormatted.filter(s => {
+        const l = (s.language || '').toLowerCase();
+        const t = (s.title || '').toLowerCase();
+        const a = (s.album || '').toLowerCase();
+        if (l && l !== 'tamil') return false;
+        if (/\b(telugu|hindi|kannada|malayalam)\b/i.test(t) && !t.includes('tamil')) return false;
+        if (/\b(telugu|hindi|kannada|malayalam)\b/i.test(a) && !a.includes('tamil')) return false;
+        return true;
+      })
+    : rawFormatted;
+
+  const uniqueSongs = deduplicateSongs(filtered);
+
   const result = {
     id: cat.id,
     title: cat.title,
     subtitle: cat.subtitle,
-    songs: songs.slice(0, 10)
+    songs: uniqueSongs.slice(0, 14)
   };
-  setCache(cacheKey, result, 60 * 60 * 1000); // 1 hour cache
+  setCache(cacheKey, result, 30 * 60 * 1000); // 30 min cache for fresh releases
   return result;
 }
 
@@ -1026,7 +1096,7 @@ async function warmShelves() {
 // 2. Curated Shelves API (Zero-latency instant response with dynamic auto-refresh)
 app.get('/api/curated-shelves', async (req, res) => {
   try {
-    const cacheKey = 'all_curated_shelves_live_v2';
+    const cacheKey = 'all_curated_shelves_live_v5';
     const cachedLive = getCache(cacheKey);
     if (cachedLive && cachedLive.length > 0) {
       return res.json({ success: true, shelves: cachedLive, cached: true });
