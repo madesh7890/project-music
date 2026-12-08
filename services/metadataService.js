@@ -144,24 +144,12 @@ function formatSongItem(raw) {
   });
 }
 
-function normalizeSongTitle(str) {
-  if (!str || typeof str !== 'string') return '';
-  return str
-    .toLowerCase()
-    .replace(/\s*\([^)]*\)/gi, ' ')
-    .replace(/\s*\[[^\]]*\]/gi, ' ')
-    .replace(/\s*-\s*from\s+[^-\n]*/gi, ' ')
-    .replace(/\s*-\s*trending\s+version/gi, ' ')
-    .replace(/\s*-\s*female/gi, ' ')
-    .replace(/\s*\(remix\)/gi, ' ')
-    .replace(/[^a-z0-9]/gi, '')
-    .trim();
-}
+const { normalizeTitle: normalizeSongTitle } = require('../search_engine');
 
-function deduplicateSongs(songs) {
+function deduplicateSongs(songs, seenTitlesExternal = null) {
   if (!Array.isArray(songs)) return [];
   const seenIds = new Set();
-  const seenTitles = new Set();
+  const seenTitles = seenTitlesExternal || new Set();
   const unique = [];
 
   for (const s of songs) {

@@ -74,6 +74,37 @@ async function runTests() {
     assert.strictEqual(grouped.songs.length, 1);
   });
 
+  await test('Deduplication & Cache Integrity: zero duplicate songs in shelves_cache, chartbusters & variants', () => {
+    const { normalizeTitle } = require('../search_engine');
+    const shelves = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'shelves_cache.json'), 'utf8'));
+    const seenAcross = new Set();
+    for (const sh of shelves) {
+      for (const s of (sh.songs || [])) {
+        const k = normalizeTitle(s.title);
+        assert(!seenAcross.has(k), `Duplicate song "${s.title}" found in shelf "${sh.id}"`);
+        seenAcross.add(k);
+      }
+    }
+    const cb = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'chartbusters_2026.json'), 'utf8'));
+    const seenCb = new Set();
+    for (const s of cb.chartbusters2026) {
+      const k = normalizeTitle(s.title);
+      assert(!seenCb.has(k), `Duplicate chartbuster "${s.title}"`);
+      seenCb.add(k);
+    }
+
+    const intent = parseSearchIntent('tamil songs 2026', 'tamil');
+    const grouped = deduplicateAndGroup([
+      { id: '1', title: 'Ala Bolelo (From "Jailer 2")', language: 'tamil', year: '2026', playUrl: 'https://a' },
+      { id: '2', title: 'Ala Bolelo', language: 'tamil', year: '2026', playUrl: 'https://b' },
+      { id: '3', title: 'Vaaroon', language: 'tamil', year: '2026', playUrl: 'https://c' },
+      { id: '4', title: 'Vaaroon Trending Version', language: 'tamil', year: '2026', playUrl: 'https://d' },
+      { id: '5', title: 'Radhimaa (From "Think Indie")', album: 'Radhimaa', language: 'tamil', year: '2026', playUrl: 'https://e' },
+      { id: '6', title: 'Radhimaa (From "Think Indie")', album: 'iSaiAbhyankkar', language: 'tamil', year: '2026', playUrl: 'https://f' }
+    ], intent);
+    assert.strictEqual(grouped.songs.length, 3);
+  });
+
   await test('Genre Classifier: classifies Kuthu, Sad, Devotional & supports Admin Override', () => {
     const g1 = classifySongGenres({ id: 'g1', title: 'Hukum Mass Kuthu', artist: 'Anirudh' });
     assert(g1.includes('Tamil Kuthu'));

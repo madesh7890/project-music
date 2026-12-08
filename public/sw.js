@@ -1,5 +1,5 @@
-// MUSIC - Service Worker v44 — Project Music V2.0 Modular Discovery, Year-wise, Genres & Cloud Sync
-const CACHE_NAME = 'music-app-v44';
+// MUSIC - Service Worker v45 — Strict Deduplication Across Search, Shelves & Static Caches
+const CACHE_NAME = 'music-app-v45';
 const STATIC_ASSETS = [
   '/',
   '/index.html',

@@ -134,28 +134,6 @@
       "_pinned": true
     },
     {
-      "id": "SrJ_Tm5q",
-      "title": "Rathinamo (Female Version)",
-      "album": "Rathinamo (Female Version)",
-      "artist": "Saurav Srisan, Tanisha Gnanavel",
-      "music": "Saurav Srisan",
-      "year": "2026",
-      "language": "tamil",
-      "duration": 177,
-      "image": "https://c.saavncdn.com/165/Rathinamo-Female-Version-Tamil-2026-20260925115438-500x500.jpg",
-      "imageLow": "https://c.saavncdn.com/165/Rathinamo-Female-Version-Tamil-2026-20260925115438-150x150.jpg",
-      "hasLyrics": false,
-      "streams": {
-        "stream_320": "https://aac.saavncdn.com/165/e5487a25000e974396e8f6ef26de5bb3_320.mp4",
-        "stream_160": "https://aac.saavncdn.com/165/e5487a25000e974396e8f6ef26de5bb3_160.mp4",
-        "stream_96": "https://aac.saavncdn.com/165/e5487a25000e974396e8f6ef26de5bb3_96.mp4",
-        "default_stream": "https://aac.saavncdn.com/165/e5487a25000e974396e8f6ef26de5bb3_96.mp4"
-      },
-      "playUrl": "https://aac.saavncdn.com/165/e5487a25000e974396e8f6ef26de5bb3_320.mp4",
-      "_pinnedScore": 5300,
-      "_pinned": true
-    },
-    {
       "id": "NFi1BWgA",
       "title": "Usure Needhan Pulla (From \"Mandaadi\")",
       "album": "Usure Needhan Pulla (From \"Mandaadi\")",
@@ -450,26 +428,6 @@
         "default_stream": "https://aac.saavncdn.com/324/2169e5b87abfecb753b583b84649fe77_96.mp4"
       },
       "playUrl": "https://aac.saavncdn.com/324/2169e5b87abfecb753b583b84649fe77_320.mp4"
-    },
-    {
-      "id": "S2it5ahG",
-      "title": "Alaakaa Loova Unplugged (From \"OM Chapter 1: Udhiram  - The Blood Wood\") [Tamil]",
-      "album": "Alaakaa Loova Unplugged (From \"OM Chapter 1: Udhiram  - The Blood Wood\") [Tamil]",
-      "artist": "Sai Abhyankkar, Rokesh",
-      "music": "Sai Abhyankkar",
-      "year": "2026",
-      "language": "tamil",
-      "duration": 73,
-      "image": "https://c.saavncdn.com/142/Alaakaa-Loova-Unplugged-From-OM-Chapter-1-Udhiram-The-Blood-Wood-Tamil-Tamil-2026-20260804010305-500x500.jpg",
-      "imageLow": "https://c.saavncdn.com/142/Alaakaa-Loova-Unplugged-From-OM-Chapter-1-Udhiram-The-Blood-Wood-Tamil-Tamil-2026-20260804010305-150x150.jpg",
-      "hasLyrics": false,
-      "streams": {
-        "stream_320": "https://aac.saavncdn.com/142/389f75845a1084f8598a03b4927cdb32_320.mp4",
-        "stream_160": "https://aac.saavncdn.com/142/389f75845a1084f8598a03b4927cdb32_160.mp4",
-        "stream_96": "https://aac.saavncdn.com/142/389f75845a1084f8598a03b4927cdb32_96.mp4",
-        "default_stream": "https://aac.saavncdn.com/142/389f75845a1084f8598a03b4927cdb32_96.mp4"
-      },
-      "playUrl": "https://aac.saavncdn.com/142/389f75845a1084f8598a03b4927cdb32_320.mp4"
     }
   ]
 }

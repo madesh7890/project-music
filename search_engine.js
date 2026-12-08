@@ -126,14 +126,17 @@ function phoneticNormalize(str) {
 // Standard string title normalization for deduplication
 function normalizeTitle(str) {
   if (!str) return '';
-  return str
+  return String(str)
+    .replace(/&quot;/gi, '"')
+    .replace(/&#039;/gi, "'")
+    .replace(/&amp;/gi, '&')
     .toLowerCase()
     .replace(/\s*\([^)]*\)/gi, ' ')
     .replace(/\s*\[[^\]]*\]/gi, ' ')
     .replace(/\s*-\s*from\s+[^-\n]*/gi, ' ')
-    .replace(/\s*-\s*trending\s+version/gi, ' ')
-    .replace(/\s*-\s*female/gi, ' ')
-    .replace(/\s*\(remix\)/gi, ' ')
+    .replace(/\bfrom\s+["'“”‘’][^"'“”‘’]+["'“”‘’]/gi, ' ')
+    .replace(/\b(trending\s+version|female\s+version|male\s+version|duet\s+version|original\s+motion\s+picture\s+soundtrack|unplugged|acoustic|slowed|reverb|lo-fi|lofi|remix|reprise|instrumental|single|version\s*\d*)\b/gi, ' ')
+    .replace(/\s*-\s*(female|male)\b/gi, ' ')
     .replace(/[^a-z0-9]/gi, '')
     .trim();
 }

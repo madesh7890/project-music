@@ -367,13 +367,16 @@ function formatSongItem(raw) {
 function normalizeSongTitle(str) {
   if (!str || typeof str !== 'string') return '';
   return str
+    .replace(/&quot;/gi, '"')
+    .replace(/&#039;/gi, "'")
+    .replace(/&amp;/gi, '&')
     .toLowerCase()
     .replace(/\s*\([^)]*\)/gi, ' ')
     .replace(/\s*\[[^\]]*\]/gi, ' ')
     .replace(/\s*-\s*from\s+[^-\n]*/gi, ' ')
-    .replace(/\s*-\s*trending\s+version/gi, ' ')
-    .replace(/\s*-\s*female/gi, ' ')
-    .replace(/\s*\(remix\)/gi, ' ')
+    .replace(/\bfrom\s+["'“”‘’][^"'“”‘’]+["'“”‘’]/gi, ' ')
+    .replace(/\b(trending\s+version|female\s+version|male\s+version|duet\s+version|original\s+motion\s+picture\s+soundtrack|unplugged|acoustic|slowed|reverb|lo-fi|lofi|remix|reprise|instrumental|single|version\s*\d*)\b/gi, ' ')
+    .replace(/\s*-\s*(female|male)\b/gi, ' ')
     .replace(/[^a-z0-9]/gi, '')
     .trim();
 }
@@ -1005,10 +1008,10 @@ app.get('/api/search', async (req, res) => {
   }
 });
 
-function deduplicateSongs(songs) {
+function deduplicateSongs(songs, externalSeenTitles = null) {
   if (!Array.isArray(songs)) return [];
   const seenIds = new Set();
-  const seenTitles = new Set();
+  const seenTitles = externalSeenTitles || new Set();
   const unique = [];
 
   for (const s of songs) {
@@ -1143,20 +1146,24 @@ async function warmShelves() {
   console.log('✅ All curated music shelves pre-warmed and cached!');
 }
 
-// 2. Curated Shelves API (Zero-latency instant response with dynamic auto-refresh)
+// 2. Curated Shelves API (Zero-latency instant response with dynamic auto-refresh & cross-shelf dedup)
 app.get('/api/curated-shelves', async (req, res) => {
   try {
-    const cacheKey = 'all_curated_shelves_live_v5';
+    const cacheKey = 'all_curated_shelves_live_v6';
     const cachedLive = getCache(cacheKey);
     if (cachedLive && cachedLive.length > 0) {
       return res.json({ success: true, shelves: cachedLive, cached: true });
     }
 
     const shelves = [];
+    const seenAcrossShelves = new Set();
     for (const cat of CATEGORIES) {
       const shelf = await fetchShelf(cat);
       if (shelf && shelf.songs && shelf.songs.length > 0) {
-        shelves.push(shelf);
+        const cleanSongs = deduplicateSongs(shelf.songs, seenAcrossShelves);
+        if (cleanSongs.length > 0) {
+          shelves.push({ ...shelf, songs: cleanSongs });
+        }
       }
     }
 
@@ -1165,16 +1172,26 @@ app.get('/api/curated-shelves', async (req, res) => {
       return res.json({ success: true, shelves });
     }
 
-    // Fallback to preloaded cache if live fetch yielded no items
+    // Fallback to preloaded cache (strictly deduplicated!) if live fetch yielded no items
     if (cachedCuratedShelves && cachedCuratedShelves.length > 0) {
-      return res.json({ success: true, shelves: cachedCuratedShelves, cached: true });
+      const fallbackSeen = new Set();
+      const dedupedFallback = cachedCuratedShelves.map(sh => ({
+        ...sh,
+        songs: deduplicateSongs(sh.songs || [], fallbackSeen)
+      })).filter(sh => sh.songs.length > 0);
+      return res.json({ success: true, shelves: dedupedFallback, cached: true });
     }
 
     res.json({ success: true, shelves: [] });
   } catch (error) {
     console.error('Shelves error:', error);
     if (cachedCuratedShelves && cachedCuratedShelves.length > 0) {
-      return res.json({ success: true, shelves: cachedCuratedShelves, cached: true });
+      const fallbackSeen = new Set();
+      const dedupedFallback = cachedCuratedShelves.map(sh => ({
+        ...sh,
+        songs: deduplicateSongs(sh.songs || [], fallbackSeen)
+      })).filter(sh => sh.songs.length > 0);
+      return res.json({ success: true, shelves: dedupedFallback, cached: true });
     }
     res.status(500).json({ success: false, error: error.message });
   }

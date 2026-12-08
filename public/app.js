@@ -2273,22 +2273,25 @@ class MusicApp {
     `;
   }
 
-  _deduplicateSongList(songs) {
+  _deduplicateSongList(songs, externalSeenTitles = null) {
     if (!Array.isArray(songs)) return [];
     const seenIds = new Set();
-    const seenTitles = new Set();
+    const seenTitles = externalSeenTitles || new Set();
     const result = [];
     for (const song of songs) {
       if (!song || !song.id) continue;
       if (seenIds.has(song.id)) continue;
-      const cleanTitle = (song.title || '')
+      const cleanTitle = String(song.title || '')
+        .replace(/&quot;/gi, '"')
+        .replace(/&#039;/gi, "'")
+        .replace(/&amp;/gi, '&')
         .toLowerCase()
         .replace(/\s*\([^)]*\)/gi, ' ')
         .replace(/\s*\[[^\]]*\]/gi, ' ')
         .replace(/\s*-\s*from\s+[^-\n]*/gi, ' ')
-        .replace(/\s*-\s*trending\s+version/gi, ' ')
-        .replace(/\s*-\s*female/gi, ' ')
-        .replace(/\s*\(remix\)/gi, ' ')
+        .replace(/\bfrom\s+["'“”‘’][^"'“”‘’]+["'“”‘’]/gi, ' ')
+        .replace(/\b(trending\s+version|female\s+version|male\s+version|duet\s+version|original\s+motion\s+picture\s+soundtrack|unplugged|acoustic|slowed|reverb|lo-fi|lofi|remix|reprise|instrumental|single|version\s*\d*)\b/gi, ' ')
+        .replace(/\s*-\s*(female|male)\b/gi, ' ')
         .replace(/[^a-z0-9]/gi, '')
         .trim();
       if (cleanTitle && seenTitles.has(cleanTitle)) continue;
@@ -2303,9 +2306,15 @@ class MusicApp {
   // Shelves & Home View
   // ==========================================
   async loadCuratedShelves() {
+    // Purge old pre-dedup caches cleanly
+    try {
+      localStorage.removeItem('music_curated_shelves');
+      localStorage.removeItem('music_curated_shelves_v4');
+    } catch (e) {}
+
     // 1. Instant 0ms cache rendering from localStorage to eliminate grey loading skeletons on refresh
     try {
-      const cached = localStorage.getItem('music_curated_shelves_v4');
+      const cached = localStorage.getItem('music_curated_shelves_v6');
       if (cached) {
         const parsed = JSON.parse(cached);
         if (Array.isArray(parsed) && parsed.length > 0) {
@@ -2323,12 +2332,12 @@ class MusicApp {
 
     // 2. Fetch latest curated shelves from server
     try {
-      const res = await fetch('/api/curated-shelves');
+      const res = await fetch('/api/curated-shelves?v=6');
       const data = await res.json();
       if (data.success && data.shelves && data.shelves.length > 0) {
         this.renderCuratedShelves(data.shelves);
         try {
-          localStorage.setItem('music_curated_shelves_v4', JSON.stringify(data.shelves));
+          localStorage.setItem('music_curated_shelves_v6', JSON.stringify(data.shelves));
         } catch (e) {}
 
         // Setup Hero Spotlight dynamically with top fresh movie track
@@ -2366,8 +2375,9 @@ class MusicApp {
 
   renderCuratedShelves(shelves) {
     this.shelvesContainer.innerHTML = '';
+    const seenAcrossShelves = new Set();
     shelves.forEach(shelf => {
-      const cleanSongs = this._deduplicateSongList(shelf.songs);
+      const cleanSongs = this._deduplicateSongList(shelf.songs, seenAcrossShelves);
       if (cleanSongs.length === 0) return;
 
       const shelfEl = document.createElement('section');
@@ -2532,6 +2542,7 @@ class MusicApp {
 
   renderSearchResults(songs, query, data = {}) {
     if (typeof window.hideV2FeatureViews === 'function') window.hideV2FeatureViews();
+    songs = this._deduplicateSongList(songs || []);
     this.searchResultsSection.style.display = 'block';
     this.homeView.style.display = 'none';
     this.customView.style.display = 'none';
