@@ -7,14 +7,36 @@ const fs = require('fs');
 const crypto = require('crypto');
 const CryptoJS = require('crypto-js');
 
+const {
+  hashPasswordSecure,
+  verifyPassword,
+  signToken,
+  verifyToken,
+  createRateLimiter,
+  securityHeadersMiddleware,
+  validateExternalMediaUrl
+} = require('./services/securityService');
+const { isRedisConfigured, setCacheAsync, getCacheAsync } = require('./services/cacheService');
+const { findOne, upsertItem, getDbHealth } = require('./services/dbService');
+const { isYouTubeConfigured } = require('./services/youtubeService');
+
+const homeRoutes = require('./routes/homeRoutes');
+const yearwiseRoutes = require('./routes/yearwiseRoutes');
+const genreRoutes = require('./routes/genreRoutes');
+const releaseRoutes = require('./routes/releaseRoutes');
+const youtubeRoutes = require('./routes/youtubeRoutes');
+const recommendationRoutes = require('./routes/recommendationRoutes');
+
 dns.setDefaultResultOrder('ipv4first');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+app.use(securityHeadersMiddleware);
 app.use(cors());
 app.use(express.json({ limit: '15mb' }));
 app.use(express.urlencoded({ extended: true, limit: '15mb' }));
+app.use('/api/', createRateLimiter({ windowMs: 60000, maxRequests: 240 }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 // ==========================================
@@ -97,9 +119,11 @@ function hashPassword(password) {
   return crypto.createHash('sha256').update(password + 'music_salt_9x7k').digest('hex');
 }
 
+const authRateLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, maxRequests: 40 });
+
 // POST /api/register
-app.post('/api/register', (req, res) => {
-  const { email, username, password } = req.body;
+app.post('/api/register', authRateLimiter, async (req, res) => {
+  const { email, username, password } = req.body || {};
   if (!email || !username || !password) {
     return res.json({ success: false, error: 'All fields are required.' });
   }
@@ -111,13 +135,15 @@ app.post('/api/register', (req, res) => {
     return res.json({ success: false, error: 'Invalid email address.' });
   }
 
+  const normalizedEmail = email.toLowerCase().trim();
   const users = loadUsers();
-  const exists = users.find(u =>
-    u.email.toLowerCase() === email.toLowerCase() ||
-    u.username.toLowerCase() === username.toLowerCase()
+  const cloudUser = await findOne('users', 'email', normalizedEmail).catch(() => null);
+  const exists = cloudUser || users.find(u =>
+    u.email.toLowerCase() === normalizedEmail ||
+    u.username.toLowerCase() === username.toLowerCase().trim()
   );
   if (exists) {
-    const conflict = exists.email.toLowerCase() === email.toLowerCase()
+    const conflict = exists.email.toLowerCase() === normalizedEmail
       ? 'Email already registered.'
       : 'Username already taken.';
     return res.json({ success: false, error: conflict });
@@ -125,17 +151,17 @@ app.post('/api/register', (req, res) => {
 
   const newUser = {
     id: 'u_' + Date.now(),
-    email: email.toLowerCase().trim(),
+    email: normalizedEmail,
     username: username.trim(),
-    passwordHash: hashPassword(password),
+    passwordHash: hashPasswordSecure(password),
     createdAt: new Date().toISOString(),
     avatar: username.trim().charAt(0).toUpperCase()
   };
   users.push(newUser);
   saveUsers(users);
+  await upsertItem('users', 'email', newUser).catch(() => {});
 
-  // Return session token (simple approach — store in localStorage client-side)
-  const token = crypto.randomBytes(32).toString('hex');
+  const token = signToken({ id: newUser.id, email: newUser.email, username: newUser.username });
   res.json({
     success: true,
     token,
@@ -144,27 +170,31 @@ app.post('/api/register', (req, res) => {
 });
 
 // POST /api/login
-app.post('/api/login', (req, res) => {
-  const { identifier, password } = req.body; // identifier = email OR username
+app.post('/api/login', authRateLimiter, async (req, res) => {
+  const { identifier, password } = req.body || {}; // identifier = email OR username
   if (!identifier || !password) {
     return res.json({ success: false, error: 'Please fill in all fields.' });
   }
 
+  const normIdent = identifier.toLowerCase().trim();
   const users = loadUsers();
-  const user = users.find(u =>
-    u.email.toLowerCase() === identifier.toLowerCase() ||
-    u.username.toLowerCase() === identifier.toLowerCase()
+  let user = users.find(u =>
+    u.email.toLowerCase() === normIdent ||
+    u.username.toLowerCase() === normIdent
   );
+  if (!user) {
+    user = await findOne('users', 'email', normIdent).catch(() => null);
+  }
 
   if (!user) {
     return res.json({ success: false, error: 'Account not found. Please register first.' });
   }
 
-  if (user.passwordHash !== hashPassword(password)) {
+  if (!verifyPassword(password, user.passwordHash)) {
     return res.json({ success: false, error: 'Incorrect password. Please try again.' });
   }
 
-  const token = crypto.randomBytes(32).toString('hex');
+  const token = signToken({ id: user.id, email: user.email, username: user.username });
   res.json({
     success: true,
     token,
@@ -172,9 +202,14 @@ app.post('/api/login', (req, res) => {
   });
 });
 
-// GET /api/auth-check (validate saved token — simple client-side session)
+// GET /api/auth-check (validates JWT or local session seamlessly)
 app.get('/api/auth-check', (req, res) => {
-  // This app uses localStorage tokens — just return ok
+  const authHeader = req.headers.authorization || '';
+  const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
+  if (bearer) {
+    const decoded = verifyToken(bearer);
+    return res.json({ success: Boolean(decoded), user: decoded || null });
+  }
   res.json({ success: true });
 });
 
@@ -790,6 +825,21 @@ app.get('/api/search', async (req, res) => {
       candidates.push(...artistResults.flat());
     }
 
+    // ── CASE 3.5: GENRE INTENT (e.g. "tamil kuthu songs", "tamil melody", "gaana") ──
+    if (intent.genre) {
+      const genreQueries = [
+        `${lang} ${intent.genre} songs`,
+        `best ${intent.genre} ${lang} hits`,
+        `${lang} ${intent.genre} 2025 2026`
+      ];
+      const genreResponses = await Promise.all(
+        genreQueries.map(gq =>
+          requestSaavn(`__call=search.getResults&_format=json&cc=in&p=1&n=18&q=${encodeURIComponent(gq)}`)
+        )
+      );
+      genreResponses.forEach(r => collectFromResults(r?.results));
+    }
+
     // ── CASE 4: GENERIC RECENCY / YEAR QUERY (e.g. "tamil new songs", "2026 songs") ──
     if (intent.isGenericNewOrYear) {
       // 1. Immediately inject the 14 viral 2026 chartbusters in exact YouTube ranking order (only for 2026 / latest queries)
@@ -1367,20 +1417,27 @@ function loadJamRoomsFromDisk() {
   } catch (e) {}
 }
 
-function saveJamRoomsToDisk() {
+function saveJamRoomsToDisk(roomId = null) {
   try {
     const obj = {};
     for (const [k, v] of jamRooms.entries()) {
       obj[k] = v;
     }
     fs.writeFileSync(JAM_STORE_FILE, JSON.stringify(obj), 'utf8');
+    if (roomId && jamRooms.has(roomId)) {
+      setCacheAsync(`jam_room_${roomId}`, jamRooms.get(roomId), 2 * 3600 * 1000).catch(() => {});
+    }
   } catch (e) {}
 }
 
-function getJamRoom(roomId) {
+async function getJamRoom(roomId) {
   const key = (roomId || '').trim().toUpperCase();
   if (!key) return null;
   if (!jamRooms.has(key)) loadJamRoomsFromDisk();
+  if (!jamRooms.has(key) && isRedisConfigured()) {
+    const remoteRoom = await getCacheAsync(`jam_room_${key}`).catch(() => null);
+    if (remoteRoom) jamRooms.set(key, remoteRoom);
+  }
   return jamRooms.get(key) || null;
 }
 
@@ -1388,7 +1445,7 @@ function getJamRoom(roomId) {
 loadJamRoomsFromDisk();
 
 // Periodic room cleanup (remove inactive rooms > 2 hours)
-setInterval(() => {
+const jamCleanupTimer = setInterval(() => {
   const now = Date.now();
   let changed = false;
   for (const [roomId, room] of jamRooms.entries()) {
@@ -1399,6 +1456,7 @@ setInterval(() => {
   }
   if (changed) saveJamRoomsToDisk();
 }, 30 * 60 * 1000);
+if (jamCleanupTimer.unref) jamCleanupTimer.unref();
 
 function generateJamRoomCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -1431,7 +1489,7 @@ app.post('/api/jam/create', (req, res) => {
       updatedAt: Date.now()
     };
     jamRooms.set(roomId, room);
-    saveJamRoomsToDisk();
+    saveJamRoomsToDisk(roomId);
     res.json({
       success: true,
       roomId,
@@ -1451,11 +1509,11 @@ app.post('/api/jam/create', (req, res) => {
   }
 });
 
-app.post('/api/jam/join', (req, res) => {
+app.post('/api/jam/join', async (req, res) => {
   try {
     const { roomId, userName } = req.body || {};
     const normRoomId = (roomId || '').trim().toUpperCase();
-    const room = getJamRoom(normRoomId);
+    const room = await getJamRoom(normRoomId);
     if (!room) {
       return res.status(404).json({ success: false, message: 'Jam Room not found. Ask host to share fresh code.' });
     }
@@ -1463,7 +1521,7 @@ app.post('/api/jam/join', (req, res) => {
     const safeName = (userName || 'Friend').trim().slice(0, 30);
     room.listeners.push({ id: userId, name: safeName, isHost: false, lastPing: Date.now() });
     room.updatedAt = Date.now();
-    saveJamRoomsToDisk();
+    saveJamRoomsToDisk(normRoomId);
     res.json({
       success: true,
       roomId: normRoomId,
@@ -1483,13 +1541,13 @@ app.post('/api/jam/join', (req, res) => {
   }
 });
 
-app.post('/api/jam/sync', (req, res) => {
+app.post('/api/jam/sync', async (req, res) => {
   try {
     const { roomId, userId, hostName, currentTrack, currentTime, isPlaying } = req.body || {};
     const normRoomId = (roomId || '').trim().toUpperCase();
     if (!normRoomId) return res.status(400).json({ success: false, message: 'Invalid roomId' });
 
-    let room = getJamRoom(normRoomId);
+    let room = await getJamRoom(normRoomId);
     // Self-heal on serverless cold start when host syncs
     if (!room) {
       room = {
@@ -1518,7 +1576,7 @@ app.post('/api/jam/sync', (req, res) => {
       if (isPlaying !== undefined) room.isPlaying = Boolean(isPlaying);
       room.updatedAt = Date.now();
     }
-    saveJamRoomsToDisk();
+    saveJamRoomsToDisk(normRoomId);
     res.json({
       success: true,
       listenersCount: Math.max(1, room.listeners.filter(l => Date.now() - l.lastPing < 45000).length)
@@ -1528,11 +1586,11 @@ app.post('/api/jam/sync', (req, res) => {
   }
 });
 
-app.get('/api/jam/poll/:roomId', (req, res) => {
+app.get('/api/jam/poll/:roomId', async (req, res) => {
   try {
     const normRoomId = (req.params.roomId || '').trim().toUpperCase();
     const { userId } = req.query;
-    const room = getJamRoom(normRoomId);
+    const room = await getJamRoom(normRoomId);
     if (!room) {
       return res.status(404).json({ success: false, message: 'Room ended' });
     }
@@ -1568,11 +1626,11 @@ app.get('/api/jam/poll/:roomId', (req, res) => {
   }
 });
 
-app.post('/api/jam/leave', (req, res) => {
+app.post('/api/jam/leave', async (req, res) => {
   try {
     const { roomId, userId } = req.body || {};
     const normRoomId = (roomId || '').trim().toUpperCase();
-    const room = getJamRoom(normRoomId);
+    const room = await getJamRoom(normRoomId);
     if (room) {
       room.listeners = room.listeners.filter(l => l.id !== userId);
       if (room.hostId === userId && room.listeners.length > 0) {
@@ -1581,7 +1639,7 @@ app.post('/api/jam/leave', (req, res) => {
         room.listeners[0].isHost = true;
       }
       room.updatedAt = Date.now();
-      saveJamRoomsToDisk();
+      saveJamRoomsToDisk(normRoomId);
     }
     res.json({ success: true });
   } catch (err) {
@@ -1866,8 +1924,11 @@ app.get('/api/check-stream', async (req, res) => {
   const rawUrl = req.query.url;
   if (!rawUrl) return res.status(400).json({ ok: false, error: 'Missing url' });
 
+  const ssrfCheck = await validateExternalMediaUrl(rawUrl);
+  if (!ssrfCheck.ok) return res.status(403).json({ ok: false, error: ssrfCheck.reason });
+
   try {
-    const streamUrl = new URL(rawUrl);
+    const streamUrl = ssrfCheck.parsed;
     const protocol = streamUrl.protocol === 'https:' ? require('https') : http;
     const options = {
       hostname: streamUrl.hostname,
@@ -2518,8 +2579,8 @@ app.use('/api/download', (req, res) => {
   clientReq.end();
 });
 
-// 6. Audio Proxy (High performance audio streaming with sanitized CORS headers)
-app.use('/api/proxy-audio', (req, res) => {
+// 6. Audio Proxy (High performance audio streaming with sanitized CORS headers & SSRF protection)
+app.use('/api/proxy-audio', async (req, res) => {
   // Handle CORS preflight requests
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
@@ -2535,6 +2596,10 @@ app.use('/api/proxy-audio', (req, res) => {
   const reqFormat = req.query.format;
   if (!audioUrl || !audioUrl.startsWith('http')) {
     return res.status(400).send('Invalid audio URL');
+  }
+  const ssrfCheck = await validateExternalMediaUrl(audioUrl);
+  if (!ssrfCheck.ok) {
+    return res.status(403).send('Blocked media URL');
   }
 
   const range = req.headers.range;
@@ -2614,6 +2679,28 @@ app.use('/api/proxy-audio', (req, res) => {
   clientReq.end();
 });
 
+// ==========================================
+// V2.0 MODULAR API ROUTES & HEALTH CHECK
+// ==========================================
+app.use('/api/home', homeRoutes);
+app.use('/api/yearwise', yearwiseRoutes);
+app.use('/api/genres', genreRoutes);
+app.use('/api/releases', releaseRoutes);
+app.use('/api/youtube', youtubeRoutes);
+app.use('/api/v2/user', recommendationRoutes);
+
+app.get('/api/health', async (req, res) => {
+  const dbHealth = await getDbHealth();
+  res.json({
+    success: true,
+    version: '2.0.0',
+    database: dbHealth,
+    redis: { configured: isRedisConfigured(), mode: isRedisConfigured() ? 'upstash_redis' : 'in_memory_fallback' },
+    youtube: { configured: isYouTubeConfigured() },
+    timestamp: new Date().toISOString()
+  });
+});
+
 // Auth route shortcuts
 app.get(['/login', '/signin', '/auth'], (req, res) => {
   res.redirect('/auth.html');
@@ -2627,7 +2714,7 @@ app.use((req, res) => {
 // Export for Vercel Serverless Function
 module.exports = app;
 
-if (require.main === module || !process.env.VERCEL) {
+if (require.main === module) {
   const server = app.listen(PORT, () => {
     console.log(`🎶 MUSIC Audio Server running on http://localhost:${PORT}`);
     warmShelves().catch(e => console.warn('Warm shelves error:', e));

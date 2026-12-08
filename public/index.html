@@ -101,6 +101,22 @@
 
         <div class="nav-divider"></div>
 
+        <div class="nav-section-title">DISCOVERY V2.0</div>
+        <button class="nav-item" id="sidebarYearwiseBtn">
+          <span class="era-icon">📅</span>
+          <span>Year-wise Tamil (2026–70s)</span>
+        </button>
+        <button class="nav-item" id="sidebarGenresBtn">
+          <span class="era-icon">🎭</span>
+          <span>Genres (Kuthu, Melody...)</span>
+        </button>
+        <button class="nav-item" id="sidebarYouTubeBtn">
+          <span class="era-icon">📺</span>
+          <span>YouTube Video Discovery</span>
+        </button>
+
+        <div class="nav-divider"></div>
+
         <div class="nav-section-title">ERA COLLECTIONS</div>
         <button class="nav-item tag-nav" data-query="Ilaiyaraaja 80s 90s Tamil Hits">
           <span class="era-icon">🎼</span>
@@ -278,6 +294,15 @@
         <button class="quick-tool-pill" id="toolIdentifyBtn" title="Identify Playing Song">
           <span>🎵</span> <span>Identify Song</span>
         </button>
+        <button class="quick-tool-pill" id="toolYearwiseBtn" title="Year-wise Tamil Songs 2026-1970s">
+          <span>📅</span> <span>2026–70s Catalogue</span>
+        </button>
+        <button class="quick-tool-pill" id="toolGenresBtn" title="Browse Tamil Genres">
+          <span>🎭</span> <span>Genres</span>
+        </button>
+        <button class="quick-tool-pill" id="toolYouTubeBtn" title="YouTube Music Videos">
+          <span>📺</span> <span>YouTube Videos</span>
+        </button>
       </section>
 
       <!-- Search Results Section (Shown immediately when searching) -->
@@ -427,6 +452,9 @@
           </div>
         </section>
 
+        <!-- V2.0 Dynamic Sections: Made For You, Recently Played, Latest Tamil Movies, Popular Artists -->
+        <div id="v2HomeSections" class="v2-home-sections"></div>
+
         <!-- Curated Shelves Container -->
         <div id="shelvesContainer" class="shelves-container">
           <div class="shelf-skeleton">
@@ -539,6 +567,64 @@
             <!-- Rendered dynamically by app.js -->
           </div>
         </div>
+      </section>
+
+      <!-- V2.0 Year-wise Tamil Songs Catalogue View (2026 to 1970-1979) -->
+      <section class="v2-feature-view" id="yearwiseViewSection" style="display: none;">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title">📅 Year-wise Tamil Songs Catalogue</h2>
+            <p class="section-subtitle">Verified Tamil movie &amp; independent songs organized from 2026 back to 1970–1979</p>
+          </div>
+          <button class="close-search-btn" id="closeYearwiseBtn">✕ Back to Home</button>
+        </div>
+        <div class="v2-pill-strip" id="yearwiseBucketsBar"></div>
+        <div class="v2-pill-strip v2-subcat-strip" id="yearwiseSubcatsBar"></div>
+        <div class="v2-meta-status" id="yearwiseStatusText">Select a year to explore verified Tamil tracks...</div>
+        <div class="songs-grid" id="yearwiseSongsGrid"></div>
+        <div class="v2-pagination-wrap" id="yearwiseLoadMoreWrap" style="display:none;">
+          <button class="btn btn-secondary" id="yearwiseLoadMoreBtn">Load More Tracks</button>
+        </div>
+      </section>
+
+      <!-- V2.0 Genre Explorer View -->
+      <section class="v2-feature-view" id="genresViewSection" style="display: none;">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title">🎭 Tamil &amp; Multilingual Genre Explorer</h2>
+            <p class="section-subtitle">Accurate genre-classified songs — Kuthu, Gaana, Folk, Melody, Romantic, Sad &amp; more</p>
+          </div>
+          <button class="close-search-btn" id="closeGenresBtn">✕ Back to Home</button>
+        </div>
+        <div class="v2-pill-strip" id="genresFilterBar"></div>
+        <div class="v2-meta-status" id="genresStatusText">Select a genre above...</div>
+        <div class="songs-grid" id="genresSongsGrid"></div>
+      </section>
+
+      <!-- V2.0 Dedicated YouTube Video Discovery View -->
+      <section class="v2-feature-view" id="youtubeViewSection" style="display: none;">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title">📺 YouTube Official Music Video Discovery</h2>
+            <p class="section-subtitle">Search official music labels, movie video songs &amp; live performances via embedded player</p>
+          </div>
+          <button class="close-search-btn" id="closeYouTubeBtn">✕ Back to Home</button>
+        </div>
+        <div class="yt-search-bar">
+          <input type="text" id="ytSearchInput" placeholder="Search Tamil video songs, official channels, live performances..." autocomplete="off">
+          <button class="btn btn-primary btn-sm" id="ytSearchBtn">Search YouTube</button>
+        </div>
+        <div class="yt-player-container" id="ytPlayerContainer" style="display: none;">
+          <div class="yt-player-header">
+            <span id="ytNowPlayingTitle">Playing Video</span>
+            <button class="close-search-btn" id="ytClosePlayerBtn">✕ Close Video</button>
+          </div>
+          <div class="yt-iframe-wrap">
+            <iframe id="ytEmbedIframe" src="" title="YouTube Music Video Player" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
+          </div>
+        </div>
+        <div class="v2-meta-status" id="ytStatusText"></div>
+        <div class="yt-results-grid" id="ytResultsGrid"></div>
       </section>
 
     </main>
@@ -2001,7 +2087,12 @@
     </div>
   </div>
 
-  <!-- App Script -->
+  <!-- App Script & V2.0 Modular Extensions -->
   <script src="app.js"></script>
+  <script src="/js/v2-account.js"></script>
+  <script src="/js/v2-homepage.js"></script>
+  <script src="/js/v2-yearwise.js"></script>
+  <script src="/js/v2-genres.js"></script>
+  <script src="/js/v2-youtube.js"></script>
 </body>
 </html>

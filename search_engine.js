@@ -9,6 +9,7 @@
 // =====================================================================================
 
 const https = require('https');
+const { classifySongGenres, normalizeGenreName } = require('./services/genreClassifier');
 
 // ── 1. TAMIL TRANSLITERATION ENGINE ──
 const TAMIL_VOWELS = {
@@ -217,11 +218,34 @@ function detectYear(q) {
 
 function detectDecade(q) {
   if (!q) return null;
+  if (/\b(2010s|10s|2010['’]s)\b/i.test(q)) return '2010s';
   if (/\b(80s|1980s|80['’]s|eighties)\b/i.test(q)) return '80s';
   if (/\b(90s|1990s|90['’]s|nineties)\b/i.test(q)) return '90s';
   if (/\b(2000s|00s|2000['’]s|2k)\b/i.test(q)) return '2000s';
   if (/\b(70s|1970s|70['’]s|seventies)\b/i.test(q)) return '70s';
   if (/\b(60s|1960s|60['’]s|sixties)\b/i.test(q)) return '60s';
+  return null;
+}
+
+function detectGenre(q) {
+  if (!q) return null;
+  const tests = [
+    { re: /\b(tamil\s*kuthu|kuththu|kuthu|dappankuthu|mass\s*song)\b/i, genre: 'Tamil Kuthu' },
+    { re: /\b(gaana|gana)\b/i, genre: 'Gaana' },
+    { re: /\b(folk|naattupura|gramiya)\b/i, genre: 'Folk' },
+    { re: /\b(melody|melodies|soothing|mellisai)\b/i, genre: 'Melody' },
+    { re: /\b(romantic|romance)\b/i, genre: 'Romantic' },
+    { re: /\b(love|kadhal|kaadhal)\b/i, genre: 'Love' },
+    { re: /\b(sad|sogam|breakup|soup)\b/i, genre: 'Sad' },
+    { re: /\b(dance|party|club|dj)\b/i, genre: 'Dance' },
+    { re: /\b(hip[\s-]*hop|hiphop)\b/i, genre: 'Hip-Hop' },
+    { re: /\b(rap|rapper)\b/i, genre: 'Rap' },
+    { re: /\b(devotional|bhakti|bakthi|bhajan|god)\b/i, genre: 'Devotional' },
+    { re: /\b(instrumental|bgm)\b/i, genre: 'Instrumental' }
+  ];
+  for (const t of tests) {
+    if (t.re.test(q)) return t.genre;
+  }
   return null;
 }
 
@@ -359,14 +383,16 @@ function parseSearchIntent(rawQuery, explicitLanguage) {
   const lang = detectLanguage(suffixStripped, explicitLanguage || 'tamil');
   const year = detectYear(suffixStripped);
   const decade = detectDecade(suffixStripped);
+  const genre = detectGenre(suffixStripped);
+  const explicitGenreRequested = Boolean(genre);
 
   const explicitLanguageRequested = Boolean(
     explicitLanguage || suffixStripped.match(/\b(tamil|thamizh|tamizh|telugu|malayalam|hindi|kannada|english|punjabi|marathi|bengali)\b/i)
   );
 
-  const isDevotionalExplicit = /\b(devotional|bhakti|bhajan|bakthi|god|shiva|krishna|murugan|vinayagar|amman|temple|mantra|chanting|suprabhatam|slokas?)\b/i.test(suffixStripped);
+  const isDevotionalExplicit = genre === 'Devotional' || /\b(devotional|bhakti|bhajan|bakthi|god|shiva|krishna|murugan|vinayagar|amman|temple|mantra|chanting|suprabhatam|slokas?)\b/i.test(suffixStripped);
   const isRemixExplicit = /\b(remix|dj|mashup|club\s*mix|edm)\b/i.test(suffixStripped);
-  const isKaraokeExplicit = /\b(karaoke|instrumental|minus\s*one)\b/i.test(suffixStripped);
+  const isKaraokeExplicit = genre === 'Instrumental' || /\b(karaoke|instrumental|minus\s*one)\b/i.test(suffixStripped);
 
   const noStopwords = cleanSearchStopwords(suffixStripped);
   const coreKeywords = stripSearchLanguage(noStopwords);
@@ -384,8 +410,9 @@ function parseSearchIntent(rawQuery, explicitLanguage) {
   // Check Artist Intent (only when not an OM movie query)
   const matchedArtist = !isOmMovie ? KNOWN_ARTISTS.find(a => a.match.test(suffixStripped)) : null;
 
-  // Movie Intent (e.g. query has "movie", "padam", "film", or is a short movie title like "leo", "jailer", "om")
-  const isMovieIntent = !isGenericNewOrYear && (isOmMovie || /\b(movie|movies|padam|film|soundtrack)\b/i.test(rawQuery) || Boolean(coreWithoutYear && coreWithoutYear.length >= 2));
+  // Movie Intent (avoid treating pure genre queries like "tamil kuthu" as movie names unless "movie" explicitly mentioned)
+  const coreMinusGenre = coreWithoutYear.replace(/\b(kuthu|kuththu|gaana|gana|folk|melody|melodies|romantic|love|sad|sogam|dance|hip-hop|hiphop|rap|devotional|bakthi|instrumental)\b/gi, '').trim();
+  const isMovieIntent = !isGenericNewOrYear && (isOmMovie || /\b(movie|movies|padam|film|soundtrack)\b/i.test(rawQuery) || Boolean(coreMinusGenre && coreMinusGenre.length >= 2));
 
   return {
     rawQuery,
@@ -397,6 +424,8 @@ function parseSearchIntent(rawQuery, explicitLanguage) {
     lang,
     year,
     decade,
+    genre,
+    explicitGenreRequested,
     explicitLanguageRequested,
     isDevotionalExplicit,
     isRemixExplicit,
@@ -521,7 +550,23 @@ function computeSongRelevanceScore(song, intent) {
     }
   }
 
-  // 6. Recency Boost
+  // 6. Recency & Genre Scoring Boost / Strict Filtering
+  const songGenres = Array.isArray(song.genres) && song.genres.length > 0 ? song.genres : classifySongGenres(song);
+  if (intent.genre) {
+    const reqGenre = normalizeGenreName(intent.genre) || intent.genre;
+    const isPureGenreQuery = !intent.isMovieIntent && !intent.matchedArtist;
+    const genreMatch = songGenres.includes(reqGenre) ||
+      (reqGenre === 'Love' && songGenres.includes('Romantic')) ||
+      (reqGenre === 'Romantic' && songGenres.includes('Love'));
+
+    if (genreMatch) {
+      score += 180;
+    } else if (isPureGenreQuery) {
+      // Strictly reject non-matching genres when user explicitly searched a genre (e.g. "Tamil Kuthu Songs")
+      score -= 220;
+    }
+  }
+
   if (intent.isLatestOrTrending || intent.year === '2026') {
     if (songYear === 2026) score += 60;
     else if (songYear === 2025) score += 35;
@@ -533,6 +578,7 @@ function computeSongRelevanceScore(song, intent) {
     else score -= Math.min(50, Math.abs(songYear - targetYr) * 10);
   } else if (intent.decade) {
     // Decade boost
+    if (intent.decade === '2010s' && songYear >= 2010 && songYear <= 2019) score += 60;
     if (intent.decade === '80s' && songYear >= 1980 && songYear <= 1989) score += 60;
     if (intent.decade === '90s' && songYear >= 1990 && songYear <= 1999) score += 60;
     if (intent.decade === '2000s' && songYear >= 2000 && songYear <= 2009) score += 60;
@@ -680,6 +726,7 @@ module.exports = {
   detectLanguage,
   detectYear,
   detectDecade,
+  detectGenre,
   parseSearchIntent,
   computeSongRelevanceScore,
   deduplicateAndGroup,

@@ -3,3 +3,4 @@ node_modules/
 scratch/
 test_*.js
 .vercel
+data_backup/

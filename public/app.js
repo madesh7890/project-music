@@ -2531,6 +2531,7 @@ class MusicApp {
   }
 
   renderSearchResults(songs, query, data = {}) {
+    if (typeof window.hideV2FeatureViews === 'function') window.hideV2FeatureViews();
     this.searchResultsSection.style.display = 'block';
     this.homeView.style.display = 'none';
     this.customView.style.display = 'none';
@@ -2784,6 +2785,7 @@ class MusicApp {
   // Library & History Views
   // ==========================================
   showCustomView(mode) {
+    if (typeof window.hideV2FeatureViews === 'function') window.hideV2FeatureViews();
     this.currentViewMode = mode;
     this.searchResultsSection.style.display = 'none';
     this.homeView.style.display = 'none';
@@ -2830,6 +2832,7 @@ class MusicApp {
   }
 
   switchView(viewName) {
+    if (typeof window.hideV2FeatureViews === 'function') window.hideV2FeatureViews();
     document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
     if (viewName === 'home') {
       document.getElementById('navHome').classList.add('active');

@@ -1,5 +1,5 @@
-// MUSIC - Service Worker v43 — Auto-Updating Fresh Movie Releases, Strict Language Search & Modal Scroll Contain
-const CACHE_NAME = 'music-app-v43';
+// MUSIC - Service Worker v44 — Project Music V2.0 Modular Discovery, Year-wise, Genres & Cloud Sync
+const CACHE_NAME = 'music-app-v44';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -8,6 +8,11 @@ const STATIC_ASSETS = [
   '/auth.js',
   '/style.css',
   '/app.js',
+  '/js/v2-account.js',
+  '/js/v2-homepage.js',
+  '/js/v2-yearwise.js',
+  '/js/v2-genres.js',
+  '/js/v2-youtube.js',
   '/manifest.webmanifest'
 ];
 
