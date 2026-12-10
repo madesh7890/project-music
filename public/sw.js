@@ -1,5 +1,5 @@
-// MUSIC - Service Worker v45 — Strict Deduplication Across Search, Shelves & Static Caches
-const CACHE_NAME = 'music-app-v45';
+// MUSIC - Service Worker v46 — High-Energy Kuthu Multi-Movie Search + Bulletproof Live Tamil FM HTTPS Bridge & Fallback
+const CACHE_NAME = 'music-app-v46';
 const STATIC_ASSETS = [
   '/',
   '/index.html',

@@ -22,7 +22,7 @@ const CANONICAL_GENRES = [
 const GENRE_RULES = [
   {
     genre: 'Tamil Kuthu',
-    keywords: /\b(kuthu|kuththu|mass|dappankuthu|local|party|vera level|naa ready|vaathi|aaluma|rowdy|manasilaayo|hukum|kaavaalaa|whistle|badass|arakki|donu|simtaangaran|marana|sodakku|chillax|thamizhan|vettaiyan|leo|jailer|beast|master)\b/i
+    keywords: /\b(kuthu|kuththu|mass|dappankuthu|thara\s*local|local\s*boys|party|vera\s*level|naa\s*ready|vaathi|aaluma|doluma|rowdy\s*baby|manasilaayo|hukum|kaavaalaa|whistle\s*podu|badass|arakki|donu|simtaangaran|marana\s*mass|sodakku|chillax|thamizhan|appadipodu|appadi\s*podu|naakka\s*mukka|nakku\s*mukka|verithanam|chilla\s*chilla|danga\s*maari|jai\s*sulthan|maari\s*thara|pottu\s*thakku|dandana|appan\s*panna|inthadi|kai\s*kai|manmatha\s*raasa|matta|chikitu|monica|guleba|dandanakka|selfie\s*pulla|machi\s*open|vilaiyaadu\s*mankatha|daddy\s*mummy|saroja|pathala|ordinary\s*person|katchi\s*sera|kaathu\s*mela|alaakaa\s*loova|vaama|putaapu|ooroda|pala\s*palakura|adhaaru|rakita|jalabulajangu|yey\s*aatha|odi\s*odi|aai\s*mailapuru|uthungada|karigalan|kutti\s*story|mersal\s*arasan|otha\s*sollaala|ethir\s*neechal|taakkunu|vettaiyan|leo|jailer|beast|master)\b/i
   },
   {
     genre: 'Gaana',
@@ -117,6 +117,10 @@ function classifySongGenres(song) {
   const songId = String(song.id || '');
   if (songId && adminGenreOverrides.has(songId)) {
     return [...adminGenreOverrides.get(songId)];
+  }
+  if (song._trustedGenre) {
+    const base = normalizeGenreName(song._trustedGenre);
+    if (base) return Array.from(new Set([base, ...(Array.isArray(song.genres) ? song.genres : [])]));
   }
 
   const haystack = [

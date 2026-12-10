@@ -239,6 +239,15 @@ async function runTests() {
       const res = await fetch(`${baseUrl}/api/proxy-audio?url=${encodeURIComponent('http://127.0.0.1:3000/api/health')}`);
       assert.strictEqual(res.status, 403);
     });
+
+    await test('API Integration: /api/radio/fallback/:id returns curated multi-song radio queue & proxy-fm SSRF blocks private IP', async () => {
+      const fb = await fetch(`${baseUrl}/api/radio/fallback/shakthi_fm`).then(r => r.json());
+      assert.strictEqual(fb.success, true);
+      assert(Array.isArray(fb.results) && fb.results.length >= 10, 'Expected >=10 station fallback tracks');
+
+      const blocked = await fetch(`${baseUrl}/api/proxy-fm?url=${encodeURIComponent('http://127.0.0.1:8086/stream')}`);
+      assert.strictEqual(blocked.status, 403);
+    });
   } finally {
     srv.close();
     if (usersBackup !== null) fs.writeFileSync(usersFile, usersBackup);

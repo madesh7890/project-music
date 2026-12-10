@@ -558,12 +558,14 @@ function computeSongRelevanceScore(song, intent) {
   if (intent.genre) {
     const reqGenre = normalizeGenreName(intent.genre) || intent.genre;
     const isPureGenreQuery = !intent.isMovieIntent && !intent.matchedArtist;
-    const genreMatch = songGenres.includes(reqGenre) ||
+    const isTrusted = song._trustedGenre === reqGenre;
+    const genreMatch = isTrusted || songGenres.includes(reqGenre) ||
       (reqGenre === 'Love' && songGenres.includes('Romantic')) ||
-      (reqGenre === 'Romantic' && songGenres.includes('Love'));
+      (reqGenre === 'Romantic' && songGenres.includes('Love')) ||
+      (reqGenre === 'Tamil Kuthu' && songGenres.includes('Dance'));
 
     if (genreMatch) {
-      score += 180;
+      score += isTrusted ? 260 : 180;
     } else if (isPureGenreQuery) {
       // Strictly reject non-matching genres when user explicitly searched a genre (e.g. "Tamil Kuthu Songs")
       score -= 220;

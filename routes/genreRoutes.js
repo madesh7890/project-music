@@ -10,7 +10,7 @@ const {
   setAdminGenreOverride,
   getAllAdminOverrides
 } = require('../services/genreClassifier');
-const { searchSongsCatalog, deduplicateSongs } = require('../services/metadataService');
+const { searchSongsCatalog, deduplicateSongs, fetchCuratedKuthuTracks } = require('../services/metadataService');
 const { getCacheAsync, setCacheAsync } = require('../services/cacheService');
 
 router.get('/', (req, res) => {
@@ -32,15 +32,20 @@ router.get('/:genre', async (req, res) => {
     const cached = await getCacheAsync(cacheKey);
     if (cached) return res.json({ success: true, ...cached, cached: true });
 
-    const batches = await Promise.all([
-      searchSongsCatalog(`${lang} ${canonical} songs`, { count: 20, language: lang }),
-      searchSongsCatalog(`best ${canonical} ${lang} hits`, { count: 16, language: lang })
-    ]);
+    let strict = [];
+    if (canonical === 'Tamil Kuthu') {
+      strict = await fetchCuratedKuthuTracks({ language: lang, limit: 30 });
+    } else {
+      const batches = await Promise.all([
+        searchSongsCatalog(`${lang} ${canonical} songs`, { count: 20, language: lang }),
+        searchSongsCatalog(`best ${canonical} ${lang} hits`, { count: 16, language: lang })
+      ]);
 
-    const strict = deduplicateSongs(batches.flat()).filter(s =>
-      (s.genres || []).includes(canonical) ||
-      (canonical === 'Love' && (s.genres || []).includes('Romantic'))
-    );
+      strict = deduplicateSongs(batches.flat()).filter(s =>
+        (s.genres || []).includes(canonical) ||
+        (canonical === 'Love' && (s.genres || []).includes('Romantic'))
+      );
+    }
 
     const payload = {
       genre: canonical,

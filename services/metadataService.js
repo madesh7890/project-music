@@ -61,11 +61,12 @@ function getHDImage(imgUrl) {
     .replace('http://', 'https://');
 }
 
-function requestSaavn(queryParamStr, timeoutMs = 8000) {
-  return new Promise((resolve) => {
-    const fullUrl = `https://www.jiosaavn.com/api.php?${queryParamStr}`;
-    const req = https.get(fullUrl, {
-      family: 4,
+async function requestSaavn(queryParamStr, timeoutMs = 8000) {
+  const fullUrl = `https://www.jiosaavn.com/api.php?${queryParamStr}`;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(fullUrl, {
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
         Accept: 'application/json, text/plain, */*',
@@ -73,28 +74,18 @@ function requestSaavn(queryParamStr, timeoutMs = 8000) {
         Referer: 'https://www.jiosaavn.com/',
         Cookie: 'L=tamil,malayalam,telugu,hindi,english;'
       },
-      timeout: timeoutMs
-    }, (res) => {
-      let data = '';
-      res.on('data', chunk => { data += chunk; });
-      res.on('end', () => {
-        try {
-          const trimmed = data.trim();
-          if (!trimmed) return resolve({});
-          const jsonStr = trimmed.startsWith('{') ? trimmed : trimmed.replace(/^[^{]*/, '').replace(/[^}]*$/, '');
-          resolve(JSON.parse(jsonStr));
-        } catch (e) {
-          resolve({});
-        }
-      });
+      signal: ctrl.signal
     });
-
-    req.on('error', () => resolve({}));
-    req.on('timeout', () => {
-      req.destroy();
-      resolve({});
-    });
-  });
+    const data = await res.text();
+    const trimmed = data.trim();
+    if (!trimmed) return {};
+    const jsonStr = trimmed.startsWith('{') ? trimmed : trimmed.replace(/^[^{]*/, '').replace(/[^}]*$/, '');
+    return JSON.parse(jsonStr);
+  } catch (e) {
+    return {};
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function formatSongItem(raw) {
@@ -145,6 +136,7 @@ function formatSongItem(raw) {
 }
 
 const { normalizeTitle: normalizeSongTitle } = require('../search_engine');
+const { getCacheAsync, setCacheAsync } = require('./cacheService');
 
 function deduplicateSongs(songs, seenTitlesExternal = null) {
   if (!Array.isArray(songs)) return [];
@@ -218,6 +210,51 @@ async function fetchSongsFromArtist(artistId, count = 25, timeoutMs = 8000) {
   return [];
 }
 
+// Curated High-Energy Tamil Kuthu Playlists across all movie eras
+const TAMIL_KUTHU_PLAYLIST_IDS = ['109815423', '853594948', '809058495'];
+
+async function fetchCuratedKuthuTracks({ language = 'tamil', limit = 40 } = {}) {
+  const cacheKey = `curated_kuthu_${language}_${limit}`;
+  const cached = await getCacheAsync(cacheKey);
+  if (cached && cached.length > 0) return cached;
+
+  const playlistBatches = await Promise.all(
+    TAMIL_KUTHU_PLAYLIST_IDS.map(pid => fetchSongsFromPlaylist(pid, 9000))
+  );
+
+  const interleaved = [];
+  const pLists = playlistBatches.filter(l => Array.isArray(l) && l.length > 0);
+  const maxLen = Math.max(0, ...pLists.map(l => l.length));
+  for (let i = 0; i < maxLen; i++) {
+    for (const list of pLists) {
+      if (list[i]) interleaved.push(list[i]);
+    }
+  }
+
+  let extra = [];
+  if (interleaved.length < 15) {
+    const searchBatches = await Promise.all([
+      searchSongsCatalog(`${language} kuthu hits`, { count: 16, language }),
+      searchSongsCatalog('anirudh mass kuthu tamil', { count: 14, language })
+    ]);
+    extra = searchBatches.flat();
+  }
+
+  const combined = [...interleaved, ...extra]
+    .filter(s => s && s.playUrl && matchesRequestedLanguage(s, language))
+    .map(s => ({
+      ...s,
+      _trustedGenre: 'Tamil Kuthu',
+      genres: Array.from(new Set(['Tamil Kuthu', 'Dance', ...(s.genres || [])]))
+    }));
+
+  const final = deduplicateSongs(combined).slice(0, limit);
+  if (final.length > 0) {
+    await setCacheAsync(cacheKey, final, 30 * 60 * 1000);
+  }
+  return final;
+}
+
 module.exports = {
   decryptMediaUrl,
   decodeHtml,
@@ -230,5 +267,7 @@ module.exports = {
   searchAlbumsCatalog,
   fetchSongsFromAlbum,
   fetchSongsFromPlaylist,
-  fetchSongsFromArtist
+  fetchSongsFromArtist,
+  fetchCuratedKuthuTracks,
+  TAMIL_KUTHU_PLAYLIST_IDS
 };

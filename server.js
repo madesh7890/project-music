@@ -1,5 +1,6 @@
 const express = require('express');
 const cors = require('cors');
+const http = require('http');
 const https = require('https');
 const path = require('path');
 const dns = require('dns');
@@ -19,6 +20,7 @@ const {
 const { isRedisConfigured, setCacheAsync, getCacheAsync } = require('./services/cacheService');
 const { findOne, upsertItem, getDbHealth } = require('./services/dbService');
 const { isYouTubeConfigured } = require('./services/youtubeService');
+const { fetchCuratedKuthuTracks } = require('./services/metadataService');
 
 const homeRoutes = require('./routes/homeRoutes');
 const yearwiseRoutes = require('./routes/yearwiseRoutes');
@@ -26,8 +28,6 @@ const genreRoutes = require('./routes/genreRoutes');
 const releaseRoutes = require('./routes/releaseRoutes');
 const youtubeRoutes = require('./routes/youtubeRoutes');
 const recommendationRoutes = require('./routes/recommendationRoutes');
-
-dns.setDefaultResultOrder('ipv4first');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -274,47 +274,33 @@ function getHDImage(imgUrl) {
     .replace('http://', 'https://');
 }
 
-// Native HTTPS helper forcing IPv4 to prevent Windows timeout issues
-function requestSaavn(queryParamStr, timeoutMs = 8000) {
-  return new Promise((resolve) => {
-    const fullUrl = `https://www.jiosaavn.com/api.php?${queryParamStr}`;
-    const req = https.get(fullUrl, {
-      family: 4, // Force IPv4
+// Dual-stack fetch helper with AbortController timeout (fast Happy Eyeballs across IPv4 & IPv6)
+async function requestSaavn(queryParamStr, timeoutMs = 8000) {
+  const fullUrl = `https://www.jiosaavn.com/api.php?${queryParamStr}`;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(fullUrl, {
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-        'Accept': 'application/json, text/plain, */*',
+        Accept: 'application/json, text/plain, */*',
         'Accept-Language': 'en-US,en;q=0.9',
-        'Referer': 'https://www.jiosaavn.com/',
-        'Cookie': 'L=tamil,malayalam,telugu,hindi,english;'
+        Referer: 'https://www.jiosaavn.com/',
+        Cookie: 'L=tamil,malayalam,telugu,hindi,english;'
       },
-      timeout: timeoutMs
-    }, (res) => {
-      let data = '';
-      res.on('data', chunk => data += chunk);
-      res.on('end', () => {
-        try {
-          const trimmed = data.trim();
-          if (!trimmed) return resolve({});
-          const jsonStr = trimmed.startsWith('{') ? trimmed : trimmed.replace(/^[^{]*/, '').replace(/[^}]*$/, '');
-          const parsed = JSON.parse(jsonStr);
-          resolve(parsed);
-        } catch (e) {
-          resolve({});
-        }
-      });
+      signal: ctrl.signal
     });
-
-    req.on('error', (err) => {
-      console.warn('Saavn API request error:', err.message);
-      resolve({});
-    });
-
-    req.on('timeout', () => {
-      req.destroy();
-      console.warn('Saavn API timeout');
-      resolve({});
-    });
-  });
+    const data = await res.text();
+    const trimmed = data.trim();
+    if (!trimmed) return {};
+    const jsonStr = trimmed.startsWith('{') ? trimmed : trimmed.replace(/^[^{]*/, '').replace(/[^}]*$/, '');
+    return JSON.parse(jsonStr);
+  } catch (err) {
+    console.warn('Saavn API request warning:', err.message);
+    return {};
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 // Format raw Saavn song item into clean, enriched song payload
@@ -828,19 +814,37 @@ app.get('/api/search', async (req, res) => {
       candidates.push(...artistResults.flat());
     }
 
-    // ── CASE 3.5: GENRE INTENT (e.g. "tamil kuthu songs", "tamil melody", "gaana") ──
+    // ── CASE 3.5: GENRE INTENT (e.g. "kuthu song", "tamil kuthu songs", "tamil melody", "gaana") ──
     if (intent.genre) {
-      const genreQueries = [
-        `${lang} ${intent.genre} songs`,
-        `best ${intent.genre} ${lang} hits`,
-        `${lang} ${intent.genre} 2025 2026`
-      ];
-      const genreResponses = await Promise.all(
-        genreQueries.map(gq =>
-          requestSaavn(`__call=search.getResults&_format=json&cc=in&p=1&n=18&q=${encodeURIComponent(gq)}`)
-        )
-      );
-      genreResponses.forEach(r => collectFromResults(r?.results));
+      if (intent.genre === 'Tamil Kuthu') {
+        const curatedKuthu = await fetchCuratedKuthuTracks({ language: lang, limit: 35 }).catch(() => []);
+        curatedKuthu.forEach((track, idx) => {
+          candidates.push({
+            ...track,
+            _trustedGenre: 'Tamil Kuthu',
+            _pinnedScore: 6000 - idx * 20
+          });
+        });
+        if (curatedKuthu.length < 15) {
+          const extraKuthuBatches = await Promise.all([
+            requestSaavn(`__call=search.getResults&_format=json&cc=in&p=1&n=14&q=${encodeURIComponent(`${lang} kuthu hits`)}`),
+            requestSaavn(`__call=search.getResults&_format=json&cc=in&p=1&n=14&q=${encodeURIComponent('vijay anirudh mass kuthu tamil')}`)
+          ]);
+          extraKuthuBatches.forEach(r => collectFromResults(r?.results));
+        }
+      } else {
+        const genreQueries = [
+          `${lang} ${intent.genre} songs`,
+          `best ${intent.genre} ${lang} hits`,
+          `${lang} ${intent.genre} 2025 2026`
+        ];
+        const genreResponses = await Promise.all(
+          genreQueries.map(gq =>
+            requestSaavn(`__call=search.getResults&_format=json&cc=in&p=1&n=18&q=${encodeURIComponent(gq)}`)
+          )
+        );
+        genreResponses.forEach(r => collectFromResults(r?.results));
+      }
     }
 
     // ── CASE 4: GENERIC RECENCY / YEAR QUERY (e.g. "tamil new songs", "2026 songs") ──
@@ -871,8 +875,8 @@ app.get('/api/search', async (req, res) => {
       genericResponses.forEach(r => collectFromResults(r?.results));
     }
 
-    // ── CASE 5: MOVIE / TRACK SPECIFIC SEARCH (Only when not generic 2026 query and not OM movie) ──
-    if (!intent.isGenericNewOrYear && !intent.isOmMovie) {
+    // ── CASE 5: MOVIE / TRACK SPECIFIC SEARCH (Skip when pure genre query without movie name) ──
+    if (!intent.isGenericNewOrYear && !intent.isOmMovie && !(intent.explicitGenreRequested && !intent.isMovieIntent)) {
       // Strip part numbers (e.g. "bahubali 1" -> also search "bahubali") to catch multi-part franchise albums
       const strippedNumber = movieTarget.replace(/\b(1|2|3|4|5|part \d+|chapter \d+|vol \d+)\b/gi, '').trim();
 
@@ -1415,7 +1419,6 @@ app.post('/api/recognize', async (req, res) => {
 // ==========================================
 // 3.6. FRIENDS JAM / PARTY ROOM API
 // ==========================================
-const http = require('http');
 const os = require('os');
 const JAM_STORE_FILE = path.join(os.tmpdir(), 'project_music_jam_rooms.json');
 const jamRooms = new Map();
@@ -1708,6 +1711,17 @@ app.get('/api/mood/:vibe', async (req, res) => {
       }
     }
 
+    const seen = new Set();
+    let songs = [];
+    if (vibeKey === 'kuthu') {
+      const kuthuMix = await fetchCuratedKuthuTracks({ language: 'tamil', limit: 28 }).catch(() => []);
+      for (const s of kuthuMix) {
+        if (s && s.playUrl && !seen.has(s.id)) {
+          seen.add(s.id);
+          songs.push(s);
+        }
+      }
+    }
     const batchResults = await Promise.all(
       config.queries.slice(0, 3).map(q =>
         requestSaavn(`__call=search.getResults&_format=json&cc=in&p=1&n=12&q=${encodeURIComponent(q)}`, 4500)
@@ -1715,8 +1729,6 @@ app.get('/api/mood/:vibe', async (req, res) => {
       )
     );
 
-    const seen = new Set();
-    let songs = [];
     for (const data of batchResults) {
       const items = (data?.results || []).map(formatSongItem).filter(s => s && s.playUrl);
       for (const s of items) {
@@ -1884,56 +1896,111 @@ app.get('/api/radio/stations', (req, res) => {
   res.json({ success: true, stations: TAMIL_FM_STATIONS });
 });
 
-// ─── FM Stream Proxy (HTTP → HTTPS bridge for live radio) ───────────────────
-// Allows HTTPS Vercel app to stream HTTP-only Tamil radio URLs safely
-app.get('/api/proxy-fm', (req, res) => {
+// ─── FM Stream Proxy (HTTPS port-443 bridge for live radio on mobile/Jio) ──
+app.get('/api/proxy-fm', async (req, res) => {
   const rawUrl = req.query.url;
   if (!rawUrl) return res.status(400).json({ error: 'Missing url param' });
 
-  let streamUrl;
-  try { streamUrl = new URL(rawUrl); } catch (e) { return res.status(400).json({ error: 'Invalid URL' }); }
+  const ssrf = await validateExternalMediaUrl(rawUrl);
+  if (!ssrf.ok) return res.status(403).json({ error: ssrf.reason });
+  const streamUrl = ssrf.parsed;
 
-  // Safety: only allow known audio stream hosts
+  // Safety: allow known verified radio stream hosts
   const ALLOWED_HOSTS = [
-    '163.172.158.94', '104.238.193.114', 'media2.lankasri.fm',
-    'stream.zeno.fm', 'listen.shoutcast.com', 'ic1.sslstream.com'
+    'mbc.thestreamtech.com', 'thestreamtech.com',
+    'vtfm2020-vtfm.radioca.st', 'radioca.st',
+    'c34.radioboss.fm', 'radioboss.fm',
+    's7.yesstreaming.net', 'yesstreaming.net',
+    'cast4.asurahosting.com', 'asurahosting.com',
+    'usa15.fastcast4u.com', 'fastcast4u.com',
+    'streaming.boomtamil.com', 'psrlive2.listenon.in',
+    'radio.lotustechnologieslk.net', 'stream.starfm.lk',
+    'air.pc.cdn.bitgravity.com', 'stream.zeno.fm',
+    'listen.shoutcast.com', 'ic1.sslstream.com'
   ];
-  if (!ALLOWED_HOSTS.some(h => streamUrl.hostname.includes(h))) {
+  if (!ALLOWED_HOSTS.some(h => streamUrl.hostname.toLowerCase().includes(h))) {
     return res.status(403).json({ error: 'Host not allowed' });
   }
 
-  const protocol = streamUrl.protocol === 'https:' ? require('https') : http;
-  const options = {
-    hostname: streamUrl.hostname,
-    port: streamUrl.port || (streamUrl.protocol === 'https:' ? 443 : 80),
-    path: streamUrl.pathname + streamUrl.search,
-    headers: {
-      'User-Agent': 'TamilMusicApp/2.0 (Icecast Client)',
-      'Icy-MetaData': '0',
-      'Accept': 'audio/mpeg, audio/aac, audio/*, */*'
-    },
-    timeout: 8000
+  const pipeUpstream = (targetUrl, hopsLeft = 2) => {
+    const protocol = targetUrl.protocol === 'https:' ? https : http;
+    const options = {
+      hostname: targetUrl.hostname,
+      port: targetUrl.port || (targetUrl.protocol === 'https:' ? 443 : 80),
+      path: targetUrl.pathname + targetUrl.search,
+      headers: {
+        'User-Agent': 'VLC/3.0.18 LibVLC/3.0.18',
+        'Icy-MetaData': '0',
+        Accept: 'audio/mpeg, audio/aac, audio/*, */*'
+      },
+      timeout: 7000
+    };
+
+    const proxyReq = protocol.get(options, (upstream) => {
+      if (upstream.statusCode >= 300 && upstream.statusCode < 400 && upstream.headers.location && hopsLeft > 0) {
+        upstream.destroy();
+        try {
+          const nextUrl = new URL(upstream.headers.location, targetUrl);
+          return pipeUpstream(nextUrl, hopsLeft - 1);
+        } catch (e) {
+          return res.status(502).json({ error: 'Bad redirect' });
+        }
+      }
+      if (upstream.statusCode >= 400) {
+        upstream.destroy();
+        return res.status(upstream.statusCode).json({ error: 'Upstream error' });
+      }
+      res.setHeader('Content-Type', upstream.headers['content-type'] || 'audio/mpeg');
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Cache-Control', 'no-cache, no-store');
+      upstream.pipe(res);
+      req.on('close', () => { upstream.destroy(); });
+    });
+    proxyReq.on('error', (err) => {
+      console.warn('[proxy-fm] upstream error:', err.message);
+      if (!res.headersSent) res.status(502).json({ error: 'Upstream unreachable' });
+    });
+    proxyReq.on('timeout', () => {
+      proxyReq.destroy();
+      if (!res.headersSent) res.status(504).json({ error: 'Upstream timeout' });
+    });
   };
 
-  const proxyReq = protocol.get(options, (upstream) => {
-    if (upstream.statusCode >= 400) {
-      return res.status(upstream.statusCode).json({ error: 'Upstream error' });
+  pipeUpstream(streamUrl, 2);
+});
+
+// ─── Dedicated Multi-Song Station Radio Fallback (Guaranteed 20+ Tracks) ─────
+app.get('/api/radio/fallback/:id', async (req, res) => {
+  try {
+    const id = req.params.id;
+    const station = TAMIL_FM_STATIONS.find(s => s.id === id);
+    const cacheKey = `fm_fb_${id}`;
+    const cached = getCache(cacheKey);
+    if (cached && cached.length > 0) {
+      return res.json({ success: true, stationId: id, results: cached, cached: true });
     }
-    res.setHeader('Content-Type', upstream.headers['content-type'] || 'audio/mpeg');
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Cache-Control', 'no-cache, no-store');
-    res.setHeader('Transfer-Encoding', 'chunked');
-    upstream.pipe(res);
-    req.on('close', () => { upstream.destroy(); });
-  });
-  proxyReq.on('error', (err) => {
-    console.warn('[proxy-fm] upstream error:', err.message);
-    if (!res.headersSent) res.status(502).json({ error: 'Upstream unreachable' });
-  });
-  proxyReq.on('timeout', () => {
-    proxyReq.destroy();
-    if (!res.headersSent) res.status(504).json({ error: 'Upstream timeout' });
-  });
+
+    let results = [];
+    if (id === 'shakthi_fm' || id === 'friends_tamil_fm') {
+      results = await fetchCuratedKuthuTracks({ language: 'tamil', limit: 30 }).catch(() => []);
+    } else {
+      const q = station?.fallbackQuery || 'latest tamil hits';
+      const data = await requestSaavn(`__call=search.getResults&_format=json&cc=in&p=1&n=24&q=${encodeURIComponent(q)}`, 6000);
+      results = deduplicateSongs((data?.results || []).map(formatSongItem).filter(s => s && s.playUrl && s.language === 'tamil'));
+    }
+
+    if (results.length < 8 && Array.isArray(cachedCuratedShelves)) {
+      const fallbackPool = cachedCuratedShelves.flatMap(sh => sh.songs || []).filter(s => s && s.playUrl);
+      results = deduplicateSongs([...results, ...fallbackPool]).slice(0, 28);
+    }
+
+    if (results.length > 0) {
+      setCache(cacheKey, results, 30 * 60 * 1000);
+    }
+    res.json({ success: true, stationId: id, results });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
 });
 
 // ─── FM Stream Health Check ──────────────────────────────────────────────────

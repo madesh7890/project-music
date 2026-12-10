@@ -997,8 +997,9 @@ class MusicApp {
         if (this.radioAudio.paused) {
           // Re-sync to live broadcast on air right now instead of playing old buffered seconds
           if (this.currentFmStation?.streamUrl) {
-            const sep = this.currentFmStation.streamUrl.includes('?') ? '&' : '?';
-            this.radioAudio.src = `${this.currentFmStation.streamUrl}${sep}_live=${Date.now()}`;
+            const rawUrl = this.currentFmStation.streamUrl;
+            const liveUrl = rawUrl.includes(';') ? rawUrl : `${rawUrl}${rawUrl.includes('?') ? '&' : '?'}_live=${Date.now()}`;
+            this.radioAudio.src = liveUrl;
             this.radioAudio.load();
           }
           this.radioAudio.play().then(() => {
@@ -6231,6 +6232,18 @@ class MusicApp {
     this._activeArtistRadioId = null;
     this.currentFmStation = station;
 
+    // Synchronously unlock main <audio> inside the user click gesture so Mobile Chrome / iOS Safari
+    // never blocks fallback playback after an async network timeout (prevents NotAllowedError)
+    if (this.audio && !this._audioGestureUnlocked) {
+      try {
+        this.audio.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';
+        this.audio.play().then(() => {
+          this.audio.pause();
+          this._audioGestureUnlocked = true;
+        }).catch(() => {});
+      } catch (e) {}
+    }
+
     const fakeSong = {
       id: 'radio_' + station.id,
       title: station.name,
@@ -6246,7 +6259,13 @@ class MusicApp {
     this.queueIndex = 0;
 
     let started = false;
+    let proxyAttempted = false;
     let fallbackLaunched = false;
+
+    // Pre-fetch station's 320k fallback playlist in parallel so fallback is instantaneous
+    const prefetchedFallbackPromise = fetch(`/api/radio/fallback/${encodeURIComponent(station.id)}`)
+      .then(r => r.json())
+      .catch(() => null);
 
     const launchStationFallback = async (reason) => {
       if (fallbackLaunched || started) return;
@@ -6263,10 +6282,23 @@ class MusicApp {
         this.sheetRepeatBadge?.classList.remove('show');
       }
 
-      const q = station.fallbackQuery || 'tamil hits';
       console.warn(`Live FM fallback triggered for ${station.name}:`, reason);
-      this.showToast(`📻 Live broadcast busy — playing ${station.name} 320k FM Hits!`);
+      this.showToast(`📻 Tuning ${station.name} 320k Non-Stop Radio Mix...`);
+
       try {
+        const fbData = await prefetchedFallbackPromise;
+        if (fbData?.success && Array.isArray(fbData.results) && fbData.results.length > 0) {
+          this.setSmartRadioActive && this.setSmartRadioActive(true, false);
+          const tagged = fbData.results.map(t => ({ ...t, _fmStationId: station.id }));
+          this.playSong(tagged[0], tagged, 0, { preserveQueue: true });
+          this.currentFmStation = station;
+          this.loadFmRadioStations();
+          return;
+        }
+      } catch (e) {}
+
+      try {
+        const q = station.fallbackQuery || 'tamil hits';
         const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
         const data = await res.json();
         if (data.success && Array.isArray(data.results) && data.results.length > 0) {
@@ -6279,25 +6311,34 @@ class MusicApp {
         }
       } catch (e) {}
 
-      // Emergency resilient fallback: pull from home curated shelves if search had network hiccup
-      const fallbackList = (this.curatedShelves?.flatMap(s => s.songs || []) || []).slice(0, 30);
-      if (fallbackList.length > 0) {
-        this.setSmartRadioActive && this.setSmartRadioActive(true, false);
-        const tagged = fallbackList.map(t => ({ ...t, _fmStationId: station.id }));
-        this.playSong(tagged[0], tagged, 0, { preserveQueue: true });
-        this.currentFmStation = station;
-        this.loadFmRadioStations();
-      }
+      // Emergency localStorage shelves fallback if network is flaky
+      try {
+        const rawCached = JSON.parse(localStorage.getItem('music_curated_shelves_v6') || '[]');
+        const fallbackList = rawCached.flatMap(s => s.songs || []).slice(0, 25);
+        if (fallbackList.length > 0) {
+          this.setSmartRadioActive && this.setSmartRadioActive(true, false);
+          const tagged = fallbackList.map(t => ({ ...t, _fmStationId: station.id }));
+          this.playSong(tagged[0], tagged, 0, { preserveQueue: true });
+          this.currentFmStation = station;
+          this.loadFmRadioStations();
+        }
+      } catch (e) {}
+    };
+
+    const tryPlayUrl = (urlToPlay, isProxy) => {
+      if (!this.radioAudio || fallbackLaunched || started || sessionToken !== this._fmSessionToken) return;
+      this.radioAudio.volume = parseFloat(this.volumeSlider?.value) || 0.90;
+      this.radioAudio.src = urlToPlay;
+      this.radioAudio.currentTime = 0;
+      this.radioAudio.load();
+      this.radioAudio.play().catch(err => {
+        if (!started && !isProxy) {
+          console.warn('Direct radio play() catch:', err.message);
+        }
+      });
     };
 
     if (this.radioAudio) {
-      this.radioAudio.volume = parseFloat(this.volumeSlider?.value) || 0.90;
-      // Live anti-cache query param ensures fresh streaming connection and bypasses old finished broadcast caches
-      const sep = station.streamUrl.includes('?') ? '&' : '?';
-      const liveStreamUrl = `${station.streamUrl}${sep}_live=${Date.now()}`;
-      this.radioAudio.src = liveStreamUrl;
-      this.radioAudio.currentTime = 0;
-      this.radioAudio.load();
       this._updateLiveRadioPlayerUI(fakeSong);
       this.showToast(`📡 Connecting live to ${station.name}...`);
 
@@ -6314,30 +6355,42 @@ class MusicApp {
         this.loadFmRadioStations();
         this.showToast(`📻 LIVE ON AIR: ${station.name}`);
       };
-      this.radioAudio.onerror = () => {
-        if (!started && sessionToken === this._fmSessionToken) {
+
+      const switchToProxyOrFallback = (reason) => {
+        if (started || fallbackLaunched || sessionToken !== this._fmSessionToken) return;
+        if (!proxyAttempted) {
+          proxyAttempted = true;
           clearTimeout(this._fmFallbackTimer);
-          launchStationFallback('stream_error');
+          const proxiedUrl = `/api/proxy-fm?url=${encodeURIComponent(station.streamUrl)}`;
+          this.showToast(`🔄 Bridging ${station.name} via HTTPS Port 443...`);
+          this._fmFallbackTimer = setTimeout(() => {
+            if (!started && sessionToken === this._fmSessionToken && this.currentFmStation?.id === station.id) {
+              launchStationFallback('proxy_timeout');
+            }
+          }, 3000);
+          tryPlayUrl(proxiedUrl, true);
+        } else {
+          clearTimeout(this._fmFallbackTimer);
+          launchStationFallback(reason);
         }
       };
+
+      this.radioAudio.onerror = () => switchToProxyOrFallback('stream_error');
       this.radioAudio.onended = () => {
         if (sessionToken === this._fmSessionToken) {
           launchStationFallback('stream_ended');
         }
       };
 
-      // Fast 4.2s connection timeout: if remote broadcast is dead/unreachable, immediately fallback to curated 320k hits
       this._fmFallbackTimer = setTimeout(() => {
-        if (!started && sessionToken === this._fmSessionToken && this.currentFmStation?.id === station.id) {
-          launchStationFallback('connect_timeout');
-        }
-      }, 4200);
+        switchToProxyOrFallback('direct_connect_timeout');
+      }, 2600);
 
-      this.radioAudio.play().catch(err => {
-        if (!started) {
-          console.warn('Radio play() rejected:', err.message);
-        }
-      });
+      // Don't corrupt Shoutcast ';' mountpoint strings with extra query params
+      const liveStreamUrl = station.streamUrl.includes(';')
+        ? station.streamUrl
+        : `${station.streamUrl}${station.streamUrl.includes('?') ? '&' : '?'}_live=${Date.now()}`;
+      tryPlayUrl(liveStreamUrl, false);
     }
   }
 

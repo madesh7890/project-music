@@ -7,7 +7,7 @@
 
 const express = require('express');
 const router = express.Router();
-const { searchSongsCatalog, deduplicateSongs } = require('../services/metadataService');
+const { searchSongsCatalog, deduplicateSongs, fetchCuratedKuthuTracks } = require('../services/metadataService');
 const { discoverLatestTamilMovies, discoverLatestTamilSongs } = require('../services/releaseDetector');
 const { generateRecommendations } = require('../services/recommendationEngine');
 const { getCacheAsync, setCacheAsync } = require('../services/cacheService');
@@ -44,7 +44,9 @@ async function buildHomePayload() {
     discoverLatestTamilMovies(),
     discoverLatestTamilSongs(),
     ...V2_SHELF_DEFINITIONS.map(async (def) => {
-      let songs = await searchSongsCatalog(def.query, { count: 14, language: def.lang });
+      let songs = def.id === 'tamil_kuthu'
+        ? await fetchCuratedKuthuTracks({ language: 'tamil', limit: 16 })
+        : await searchSongsCatalog(def.query, { count: 14, language: def.lang });
       if (def.filterYear) {
         const strict = songs.filter(s => s.year === def.filterYear);
         if (strict.length >= 4) songs = strict;
